@@ -41,4 +41,7 @@ las acciones principales y deja las herramientas menos frecuentes en secciones d
 El reloj de la historia se establece según el contexto en la primera respuesta y avanza con las acciones.
 Es compartido entre personajes e hilos de IA, y se conserva en las ranuras y autoguardados.
 Gemini también conserva las ubicaciones conocidas de cada personaje entre hilos; solo debe cambiarlas
-cuando la narración establece que ese personaje se desplazó.
+cuando la narración establece que ese personaje se desplazó. En cada turno, la IA considera juntos
+la acción, las estadísticas, los estados, las ubicaciones y la hora: sus efectos deben verse en la narración,
+no solo en los indicadores. El tiempo puede cambiar los riesgos y las oportunidades de acuerdo con lo que
+la historia haya establecido, y las sugerencias deben ajustarse a las consecuencias de la escena.

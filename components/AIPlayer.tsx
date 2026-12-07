@@ -305,6 +305,15 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   const affinity = affinityOf(activeHistory);
   const music = story.moods?.[reply?.mood ?? ""];
   const background = story.backgrounds.find((b) => b.id === story.scenes[0]?.backgroundId) ?? story.backgrounds[0];
+  const playerUtterance = selectedCharacter
+    ? [...activeHistory].reverse().find((turn) => turn.role === "user" && turn.characterId === selectedCharacter.id)?.text
+    : undefined;
+  const selectedLocation = selectedCharacter ? characterLocations[selectedCharacter.id] : undefined;
+  const speakerLocation = speaker ? characterLocations[speaker.id] : undefined;
+  const videoCallActive = Boolean(
+    !busy && selectedCharacter && speaker && speaker.id !== selectedCharacter.id
+    && (!selectedLocation || !speakerLocation || same(selectedLocation, speakerLocation)),
+  );
 
   const recent = new Map<string, string>();
   for (const l of lines.slice(0, chat.index + 1)) {
@@ -562,9 +571,10 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   });
 
   return (
-    <div className="player" onClick={() => !done && keep({ ...chat, index: chat.index + 1 })}>
+    <div className={`player ${videoCallActive ? "ai-video-call-active" : ""}`}
+      onClick={() => !done && keep({ ...chat, index: chat.index + 1 })}>
       <div className={`backdrop ${background ? "photo" : ""}`} style={background ? { backgroundImage: `url(${background.image})` } : undefined} />
-      <div className={`cast ${visible.length === 2 ? "duo" : visible.length > 2 ? "ensemble" : ""}`}>
+      <div className={`cast ${visible.length === 2 ? "duo" : visible.length > 2 ? "ensemble" : ""} ${videoCallActive ? "ai-call-hidden" : ""}`}>
         {visible.map(([id, expressionId], i) => {
           const c = story.characters.find((x) => x.id === id)!;
           return <Sprite key={id} character={c} expressionId={expressionId} position={positions[i]}
@@ -576,6 +586,24 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
         <span>HORA DE LA HISTORIA</span>
         <strong>{worldClockReady ? formatWorldTime(worldTimeMinutes) : "Cargando reloj..."}</strong>
       </div>
+      {videoCallActive && selectedCharacter && speaker && line && (
+        <section className="ai-call-view" aria-label={`Conversación entre ${selectedCharacter.name} y ${speaker.name}`}>
+          <article className="ai-call-person ai-call-listener">
+            <div className="ai-call-person-heading">
+              <Face character={selectedCharacter} />
+              <div><small>TU PERSONAJE</small><strong>{selectedCharacter.name}</strong></div>
+            </div>
+            <p className="ai-call-caption">{playerUtterance || "Escucha la respuesta..."}</p>
+          </article>
+          <article className="ai-call-person ai-call-speaker">
+            <div className="ai-call-person-heading">
+              <Face character={speaker} expressionId={expressionOf(line.speaker, line.expression)} />
+              <div><small>HABLANDO</small><strong>{speaker.name}</strong></div>
+            </div>
+            <p className="ai-call-caption" aria-live="polite">{line.text}</p>
+          </article>
+        </section>
+      )}
       {selectedCharacter && (
         <button type="button" className="ai-player-badge" aria-label={`Juegas como ${selectedCharacter.name}. Cambiar personaje.`}
           disabled={busy} onClick={(e) => { e.stopPropagation(); setOptionsOpen(false); setView("personaje"); }}>
@@ -626,29 +654,40 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
         </div>
       </div>
 
-      {reply && done && !busy && (
+      {reply && done && !busy && !videoCallActive && (
         <div className="choices" onClick={(e) => e.stopPropagation()}>
           {reply.suggestions.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
         </div>
       )}
 
-      <div className={`textbox ai ${speaker ? "" : "narrador"} ${line?.thought ? "thought" : ""}`}>
-        {speaker && line && (
+      <div className={`textbox ai ${speaker ? "" : "narrador"} ${line?.thought ? "thought" : ""} ${videoCallActive ? "call-dialog" : ""}`}>
+        {speaker && line && !videoCallActive && (
           <div className="nameplate">
             <Face character={speaker} expressionId={expressionOf(line.speaker, line.expression)} />
             <strong style={{ background: speaker.color }}>{speaker.name}</strong>
           </div>
         )}
-        <p aria-live="polite">
-          {busy ? "Escribiendo…" : line?.text ?? "Escribe qué haces o qué dices para empezar."}
-          {!busy && !done && <span className="next">▼</span>}
-        </p>
+        {videoCallActive
+          ? !done && <p className="ai-call-continue">Toca para continuar la conversación <span className="next">▼</span></p>
+          : <p aria-live="polite">
+            {busy ? "Escribiendo…" : line?.text ?? "Escribe qué haces o qué dices para empezar."}
+            {!busy && !done && <span className="next">▼</span>}
+          </p>}
         {error && <div className="ai-error" role="alert">{error}</div>}
         {done && (
-          <form onSubmit={submit} onClick={(e) => e.stopPropagation()}>
-            <input aria-label="Tu respuesta" placeholder="¿Qué dices o haces?" value={input} onChange={(e) => setInput(e.target.value)} />
-            <button className="primary" disabled={busy || !worldClockReady}>Enviar</button>
-          </form>
+          <>
+            {videoCallActive && reply && reply.suggestions.length > 0 && (
+              <div className="ai-call-suggestions" onClick={(e) => e.stopPropagation()}>
+                {reply.suggestions.map((suggestion) => (
+                  <button type="button" key={suggestion} onClick={() => send(suggestion)}>{suggestion}</button>
+                ))}
+              </div>
+            )}
+            <form onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+              <input aria-label="Tu respuesta" placeholder="¿Qué dices o haces?" value={input} onChange={(e) => setInput(e.target.value)} />
+              <button className="primary" disabled={busy || !worldClockReady}>Enviar</button>
+            </form>
+          </>
         )}
       </div>
 

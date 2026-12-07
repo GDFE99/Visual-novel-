@@ -343,6 +343,62 @@ button,.button { min-height:42px; line-height:1.2; }
 }
 .ai-world-clock span { font-size:.65rem; font-weight:700; letter-spacing:.08em; }
 .ai-world-clock strong { font-family:var(--title); font-size:1.1rem; white-space:nowrap; }
+.ai-video-call-active .backdrop { filter:brightness(.68) saturate(.8); }
+.cast.ai-call-hidden { display:none; }
+.ai-call-view {
+  position:absolute;
+  top:clamp(135px,18vh,170px);
+  bottom:calc(140px + max(14px,env(safe-area-inset-bottom)) + 14px);
+  left:50%;
+  transform:translateX(-50%);
+  width:min(940px,calc(100% - 32px));
+  max-height:440px;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(12px,3vw,24px);
+  z-index:3;
+}
+.ai-call-person {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(8px,2vh,16px);
+  min-width:0;
+  overflow:hidden;
+  padding:clamp(10px,2vw,22px);
+  background:rgba(255,253,246,.9);
+  border:4px solid var(--ink);
+  box-shadow:6px 6px 0 rgba(22,18,31,.65);
+  text-align:center;
+}
+.ai-call-person-heading { display:grid; justify-items:center; gap:8px; min-width:0; }
+.ai-call-person-heading > div { display:grid; min-width:0; }
+.ai-call-person-heading .face { width:clamp(68px,12vh,112px); height:clamp(68px,12vh,112px); }
+.ai-call-person-heading small { font-size:.72rem; font-weight:700; letter-spacing:.1em; }
+.ai-call-person-heading strong { overflow:hidden; font-family:var(--title); font-size:clamp(1.2rem,3vw,1.8rem); text-overflow:ellipsis; }
+.ai-call-caption {
+  width:100%;
+  max-height:42%;
+  overflow:auto;
+  margin:0;
+  padding:10px 12px;
+  background:#fff;
+  border:3px solid var(--ink);
+  font-weight:700;
+  line-height:1.35;
+  text-align:left;
+  white-space:pre-wrap;
+}
+.ai-call-listener .ai-call-caption { background:var(--blue); }
+.ai-call-speaker { border-color:var(--red); box-shadow:0 0 0 4px var(--yellow),6px 6px 0 rgba(22,18,31,.65); }
+.ai-call-speaker .face { animation:call-speaking 1s ease-in-out infinite alternate; }
+@keyframes call-speaking { to { box-shadow:0 0 0 8px rgba(232,40,60,.25); } }
+.textbox.ai.call-dialog { height:140px; padding:10px 16px; }
+.textbox.ai.call-dialog form { margin-top:0; }
+.ai-call-continue { display:flex; flex:1; align-items:center; justify-content:center; margin:0; font-size:.9rem; }
+.ai-call-suggestions { display:flex; flex:none; gap:6px; max-width:100%; overflow-x:auto; margin:0 0 6px; padding:2px; cursor:default; }
+.ai-call-suggestions button { flex:0 0 auto; min-height:36px; padding:4px 8px; font-size:.82rem; box-shadow:2px 2px 0 var(--ink); }
 .ai-loading { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); margin:0; padding:10px 16px; background:var(--paper); border:3px solid var(--ink); box-shadow:4px 4px 0 var(--ink); }
 .ai-character-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:10px; margin-top:16px; }
 .ai-character-option { display:flex; align-items:center; justify-content:flex-start; gap:12px; width:100%; text-align:left; }
@@ -405,10 +461,33 @@ button,.button { min-height:42px; line-height:1.2; }
   .ai-world-clock { top:max(8px,env(safe-area-inset-top)); right:8px; max-width:calc(100vw - 175px); padding:4px 7px; }
   .ai-world-clock span { font-size:.55rem; }
   .ai-world-clock strong { font-size:.9rem; }
+  .ai-call-view {
+    top:calc(env(safe-area-inset-top) + 130px);
+    bottom:calc(150px + max(14px,env(safe-area-inset-bottom)) + 10px);
+    left:8px;
+    width:auto;
+    max-height:none;
+    gap:8px;
+  }
+  .ai-call-person { gap:8px; padding:10px 8px; }
+  .ai-call-person-heading .face { width:clamp(52px,12vw,76px); height:clamp(52px,12vw,76px); }
+  .ai-call-person-heading small { font-size:.6rem; }
+  .ai-call-caption { max-height:48%; padding:8px; font-size:.82rem; }
+  .textbox.ai.call-dialog { height:150px; padding:8px 10px; }
+  .ai-call-suggestions button { font-size:.76rem; }
   .ai-player-badge { top:calc(env(safe-area-inset-top) + 56px); left:8px; }
   .ai-character-list { grid-template-columns:1fr; }
 }
 
 @media (max-height:500px) {
   .ai-options-list { max-height:calc(100dvh - 100px); }
+  .ai-call-view {
+    top:calc(env(safe-area-inset-top) + 92px);
+    bottom:calc(112px + max(14px,env(safe-area-inset-bottom)) + 8px);
+  }
+  .ai-call-person { gap:6px; padding:6px; }
+  .ai-call-person-heading .face { width:52px; height:52px; }
+  .ai-call-caption { padding:6px; font-size:.75rem; }
+  .textbox.ai.call-dialog { height:112px; padding:6px 10px; }
+  .ai-call-suggestions button { min-height:32px; }
 }
