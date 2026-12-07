@@ -366,9 +366,12 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
         characterLocations: requestWorldLocations,
       }, key, model);
       if (!alive.current) return;
-      const nextWorldTime = requestWorldTime === null
-        ? (parseStartTime(next.initialTime) ?? 8 * 60) + (next.timeAdvanceMinutes ?? 0)
-        : requestWorldTime + (next.timeAdvanceMinutes ?? 5);
+      const statedTime = parseStartTime(next.statedTime);
+      const nextWorldTime = statedTime !== undefined
+        ? (requestWorldTime === null ? 0 : Math.floor(requestWorldTime / (24 * 60)) * 24 * 60) + statedTime
+        : requestWorldTime === null
+          ? (parseStartTime(next.initialTime) ?? 8 * 60) + (next.timeAdvanceMinutes ?? 0)
+          : requestWorldTime + (next.timeAdvanceMinutes ?? 5);
       const nextWorldLocations = { ...requestWorldLocations };
       for (const update of next.characterLocations ?? []) {
         const character = findCharacter(update.character);

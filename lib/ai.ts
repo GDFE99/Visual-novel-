@@ -17,6 +17,7 @@ export interface AIReply {
   worldLocations?: Record<string, string>;
   previousWorldLocations?: Record<string, string>;
   initialTime?: string;
+  statedTime?: string;
   timeAdvanceMinutes?: number;
   worldTimeMinutes?: number;
   previousWorldTimeMinutes?: number | null;
@@ -54,6 +55,7 @@ ${cast}
 
 Reloj compartido de la historia: ${context.worldTimeMinutes === undefined ? "aún sin establecer" : formatWorldTime(context.worldTimeMinutes)}
 Este reloj es global para todos los personajes y conversaciones de esta historia. Si aún no está establecido, infiere la hora inicial por el contexto y devuelve "initialTime" en formato HH:mm de 24 horas; si no hay pistas, usa "08:00". En esa primera respuesta, "timeAdvanceMinutes" indica cuánto pasa durante la acción narrada desde esa hora inicial. En respuestas posteriores, indica los minutos desde la respuesta anterior. Respeta siempre el reloj actual; usa un avance pequeño para hablar, más para acciones o viajes y 0 si no pasa tiempo. Nunca retrocedas ni inventes saltos largos sin motivo.
+Si un personaje o el narrador afirma explícitamente cuál es la hora actual (por ejemplo, "son las 21:30"), devuelve "statedTime" con esa hora exacta en formato HH:mm de 24 horas. Esto fija el reloj a esa hora y prevalece sobre el cálculo por minutos, incluso si corrige la hora anterior. No lo devuelvas por horas de citas, planes, recuerdos, hipótesis o preguntas; solo por una afirmación de la hora presente. Si se dice una hora sin AM/PM, infiere mañana o noche del contexto; si no es claro, no uses "statedTime".
 Calcula el costo de tiempo según lo que el usuario hizo y considera tanto la hora actual como la resultante: la oscuridad, el cansancio, la disponibilidad de personas y lugares o una cita pueden cambiar lo posible, pero solo si la historia lo justifica. No inventes horarios ni obligaciones como hechos previos; si el paso del tiempo causa un problema u oportunidad, muéstralo en la narración. Devuelve "timeAdvanceMinutes" en cada respuesta, incluso si es 0.
 
 Ubicaciones actuales compartidas: ${JSON.stringify(story.characters.map((character) => ({
@@ -80,7 +82,7 @@ Analiza el contexto y devuelve en "characterStates" una instantánea completa de
 Reglas: respeta las fichas y lo que ya ha pasado.
 No escribas contenido sexual explícito, ni romántico o sexual con menores, ni sobre personas reales.
 Responde solo con JSON:
-{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"stats":[{"statId":"id","delta":5}],"characterStates":[{"name":"Riesgo de ser descubierta","description":"Se oyen pasos acercándose a su escondite.","value":75}],"characterLocations":[{"character":"nombre exacto","location":"Casa de Ana"}],"initialTime":"21:30","timeAdvanceMinutes":5,"mood":"uno de: ${MOODS.join(", ")}"}
+{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"stats":[{"statId":"id","delta":5}],"characterStates":[{"name":"Riesgo de ser descubierta","description":"Se oyen pasos acercándose a su escondite.","value":75}],"characterLocations":[{"character":"nombre exacto","location":"Casa de Ana"}],"initialTime":"21:30","statedTime":"21:30","timeAdvanceMinutes":5,"mood":"uno de: ${MOODS.join(", ")}"}
 En affinity incluye solo cambios provocados por el último mensaje (delta -1 o 1). Usa sonidos con moderación.
 Escribe de 1 a 4 líneas breves y 3 sugerencias.`;
 }
@@ -152,6 +154,7 @@ export async function askAI(story: Story, history: Turn[], context: Context, key
       })).filter((entry) => entry.character && entry.location)
       : undefined,
     initialTime: typeof reply.initialTime === "string" ? reply.initialTime.slice(0, 12) : undefined,
+    statedTime: typeof reply.statedTime === "string" ? reply.statedTime.slice(0, 12) : undefined,
     timeAdvanceMinutes: Number.isFinite(Number(reply.timeAdvanceMinutes))
       ? Math.max(0, Math.min(720, Math.round(Number(reply.timeAdvanceMinutes))))
       : undefined,

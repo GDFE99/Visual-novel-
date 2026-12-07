@@ -40,6 +40,8 @@ de ser descubierto); se guardan con el hilo y cada personaje conserva su propio 
 las acciones principales y deja las herramientas menos frecuentes en secciones desplegables.
 El reloj de la historia se establece según el contexto en la primera respuesta y avanza con las acciones.
 Es compartido entre personajes e hilos de IA, y se conserva en las ranuras y autoguardados.
+Si un personaje o el narrador afirma la hora actual, el reloj se ajusta a esa hora; menciones a citas,
+planes o recuerdos no lo cambian.
 Gemini también conserva las ubicaciones conocidas de cada personaje entre hilos; solo debe cambiarlas
 cuando la narración establece que ese personaje se desplazó. En cada turno, la IA considera juntos
 la acción, las estadísticas, los estados, las ubicaciones y la hora: sus efectos deben verse en la narración,
