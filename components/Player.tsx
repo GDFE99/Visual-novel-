@@ -6,7 +6,7 @@ import { playSound, speak } from "@/lib/sound";
 import { Slots } from "./Slots";
 import { Face, Sprite } from "./art";
 
-type Panel = "" | "historial" | "perfiles" | "ajustes" | "guardar" | "cargar";
+type Panel = "" | "historial" | "perfiles" | "ajustes" | "guardar" | "cargar" | "estadisticas";
 const PREFS = "vineta-ajustes";
 
 function loadPrefs() {
@@ -15,8 +15,11 @@ function loadPrefs() {
 }
 
 export default function Player({ story, initial, onExit }: { story: Story; initial?: SaveGame; onExit: () => void }) {
-  const start = (): SaveGame => ({ sceneId: story.scenes[0].id, lineIndex: 0, affinity: {} });
-  const [game, setGame] = useState<SaveGame>(() => initial ?? start());
+  const initialStats = Object.fromEntries((story.stats ?? []).map((stat) => [stat.id, stat.initialValue ?? 50]));
+  const start = (): SaveGame => ({ sceneId: story.scenes[0].id, lineIndex: 0, affinity: {}, stats: initialStats });
+  const [game, setGame] = useState<SaveGame>(() => initial
+    ? { ...initial, stats: { ...initialStats, ...initial.stats } }
+    : start());
   const [shown, setShown] = useState(0);
   const [mode, setMode] = useState<"" | "auto" | "saltar">("");
   const [panel, setPanel] = useState<Panel>("");
@@ -67,15 +70,18 @@ export default function Player({ story, initial, onExit }: { story: Story; initi
     try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* sin almacenamiento */ }
   }, [prefs]);
   useEffect(() => {
+    write(`autoguardado:${story.id}:normal`, game).catch(() => setNotice("No se pudo actualizar el autoguardado."));
+  }, [game, story.id]);
+  useEffect(() => {
     if (!notice && !heart) return;
     const t = setTimeout(() => { setNotice(""); setHeart(""); }, 2000);
     return () => clearTimeout(t);
   }, [notice, heart]);
 
-  const goTo = (sceneId: string, affinity = game.affinity) => {
-    if (!sceneId) { setGame({ ...game, affinity }); setEnded(true); setMode(""); return; }
+  const goTo = (sceneId: string, affinity = game.affinity, stats = game.stats ?? initialStats) => {
+    if (!sceneId) { setGame({ ...game, affinity, stats }); setEnded(true); setMode(""); return; }
     setShown(0);
-    setGame({ sceneId, lineIndex: 0, affinity });
+    setGame({ sceneId, lineIndex: 0, affinity, stats });
   };
 
   const advance = () => {
@@ -115,14 +121,23 @@ export default function Player({ story, initial, onExit }: { story: Story; initi
       affinity[who.id] = (affinity[who.id] ?? 0) + c.affinity;
       setHeart(`${who.name} ${c.affinity > 0 ? "+" : ""}${c.affinity} ♥`);
     }
+    const stats = { ...initialStats, ...game.stats };
+    const reached = (story.stats ?? []).filter((stat) => {
+      const before = stats[stat.id] ?? stat.initialValue ?? 50;
+      const change = c.stats?.[stat.id] ?? 0;
+      stats[stat.id] = Math.max(0, Math.min(100, before + change));
+      return before < 100 && stats[stat.id] === 100;
+    });
+    if (reached.length)
+      setNotice(`${reached.map((stat) => stat.name).join(", ")} llegó al 100%. La historia continúa.`);
     setMode("");
     setLog((h) => [...h, `${speaker?.name ?? "Narrador"}: ${line.text}`, `➤ ${c.text}`]);
-    goTo(c.targetId, affinity);
+    goTo(c.targetId, affinity, stats);
   };
 
   const load = (s: SaveGame) => {
     if (!story.scenes.some((x) => x.id === s.sceneId)) return setNotice("Esa escena ya no existe");
-    setGame(s); setShown(0); setEnded(false); setMode(""); setPanel(""); setNotice("Partida cargada");
+    setGame({ ...s, stats: { ...initialStats, ...s.stats } }); setShown(0); setEnded(false); setMode(""); setPanel(""); setNotice("Partida cargada");
   };
   const restart = () => { setGame(start()); setShown(0); setEnded(false); setLog([]); };
   const open = (p: Panel) => setPanel(panel === p ? "" : p);
@@ -171,6 +186,7 @@ export default function Player({ story, initial, onExit }: { story: Story; initi
             <button onClick={() => open("perfiles")}>Perfiles</button>
             <button onClick={() => open("guardar")}>Guardar</button>
             <button onClick={() => open("cargar")}>Cargar</button>
+            {!!story.stats?.length && <button onClick={() => open("estadisticas")}>Estadísticas</button>}
             <button onClick={() => open("ajustes")}>Ajustes</button>
             <button onClick={() => setHidden(true)}>Ocultar</button>
           </div>
@@ -182,6 +198,19 @@ export default function Player({ story, initial, onExit }: { story: Story; initi
           <button onClick={() => setPanel("")}>Cerrar</button>
           {panel === "guardar" && <Slots story={story} current={game} onSaved={(m) => { setNotice(m); setPanel(""); }} />}
           {panel === "cargar" && <Slots story={story} onLoad={load} />}
+          {panel === "estadisticas" && (
+            <>
+              <h3>Estado del protagonista</h3>
+              {(story.stats ?? []).map((stat) => {
+                const value = game.stats?.[stat.id] ?? stat.initialValue ?? 50;
+                return <div key={stat.id} className="stat-meter">
+                  <div className="stat-meter-label"><strong>{stat.name}</strong><strong>{value}%</strong></div>
+                  <progress max={100} value={value} aria-label={`${stat.name}: ${value}%`} />
+                  <p className="muted">{stat.description}</p>
+                </div>;
+              })}
+            </>
+          )}
           {panel === "historial" && (log.length ? log.map((t, i) => <p key={i}>{t}</p>) : <p>Todavía no hay historial.</p>)}
           {panel === "perfiles" && story.characters.map((c) => (
             <article key={c.id} className="profile">

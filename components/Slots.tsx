@@ -9,8 +9,24 @@ export function Slots({ story, current, onLoad, onSaved }: {
   story: Story; current?: SaveGame; onLoad?: (g: SaveGame) => void; onSaved?: (message: string) => void;
 }) {
   const [slots, setSlots] = useState<(Slot | null)[] | null>(null);
+  const [autoSave, setAutoSave] = useState<SaveGame | null>(null);
   useEffect(() => {
-    read<(Slot | null)[]>(`ranuras:${story.id}`).then((s) => setSlots(s ?? Array(6).fill(null)), () => setSlots(Array(6).fill(null)));
+    let active = true;
+    Promise.all([
+      read<(Slot | null)[]>(`ranuras:${story.id}`),
+      read<SaveGame>(`autoguardado:${story.id}:normal`),
+    ]).then(([s, automatic]) => {
+      if (active) {
+        setSlots(s ?? Array(6).fill(null));
+        setAutoSave(automatic ?? null);
+      }
+    }).catch(() => {
+      if (active) {
+        setSlots(Array(6).fill(null));
+        setAutoSave(null);
+      }
+    });
+    return () => { active = false; };
   }, [story.id]);
   if (!slots) return <p>Cargando…</p>;
 
@@ -22,6 +38,12 @@ export function Slots({ story, current, onLoad, onSaved }: {
 
   return (
     <div className="grid">
+      {!current && autoSave && (
+        <button className="card slot" onClick={() => onLoad?.(autoSave)}>
+          <strong>Autoguardado</strong>
+          <span>{story.scenes.find((scene) => scene.id === autoSave.sceneId)?.title ?? "Partida reciente"}</span>
+        </button>
+      )}
       {slots.map((slot, i) => {
         const scene = slot && story.scenes.find((s) => s.id === slot.game.sceneId);
         const line = scene?.lines[slot!.game.lineIndex];

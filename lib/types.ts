@@ -26,6 +26,7 @@ export interface Line {
 export interface Choice {
   id: string; text: string; targetId: string;
   affinityCharId: string; affinity: number;
+  stats?: Record<string, number>;
 }
 
 export interface Scene {
@@ -37,7 +38,41 @@ export interface Scene {
 export interface Story {
   id: string; title: string; genre: string; synopsis: string;
   characters: Character[]; backgrounds: Background[]; scenes: Scene[];
+  stats?: StoryStat[];
   aiContext?: string; cover?: string; titleMusic?: string; gallery?: Background[]; moods?: Record<string, string>;
 }
 
-export interface SaveGame { sceneId: string; lineIndex: number; affinity: Record<string, number> }
+export interface StoryStat { id: string; name: string; description: string; initialValue?: number }
+
+export interface SaveGame {
+  sceneId: string;
+  lineIndex: number;
+  affinity: Record<string, number>;
+  stats?: Record<string, number>;
+}
+
+export interface Turn {
+  role: "user" | "model";
+  text: string;
+  characterId?: string;
+  characterName?: string;
+  participants?: string[];
+}
+
+export interface AIChatSave {
+  history: Turn[];
+  index: number;
+  memory?: string;
+  summarized?: number;
+  memoryByCharacter?: Record<string, { memory: string; summarized: number }>;
+  saved?: number;
+  participants?: string[];
+  stats?: Record<string, number>;
+}
+
+export interface AISaveGame {
+  threadId: string;
+  characterId: string;
+  chat: AIChatSave;
+  savedAt: string;
+}

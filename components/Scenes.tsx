@@ -144,6 +144,26 @@ export default function Scenes({ story, onChange, initial }: TabProps & { initia
               </label>
             )}
           </div>
+          {!!story.stats?.length && (
+            <fieldset className="stat-changes">
+              <legend>Cambio de estadísticas por esta decisión</legend>
+              <div className="columns">
+                {story.stats.map((stat) => (
+                  <label key={stat.id} className="field">
+                    <span>{stat.name} (− baja, + sube)</span>
+                    <input type="number" min={-100} max={100} value={c.stats?.[stat.id] ?? 0}
+                      onChange={(e) => {
+                        const stats = { ...c.stats };
+                        const value = Math.max(-100, Math.min(100, Number(e.target.value) || 0));
+                        if (value) stats[stat.id] = value;
+                        else delete stats[stat.id];
+                        setChoice(c.id, { stats });
+                      }} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <button className="danger" onClick={() => set({ choices: scene.choices.filter((x) => x.id !== c.id) })}>Quitar decisión</button>
         </section>
       ))}

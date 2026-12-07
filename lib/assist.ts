@@ -1,5 +1,6 @@
-import type { Character, Scene, Story } from "./types";
+import type { Character, Scene, Story, StoryStat } from "./types";
 import { request } from "./ai";
+import { uid } from "./factory";
 
 const RULES = "Escribe en español. Sin contenido sexual explícito, ni romántico o sexual con menores, ni sobre personas reales.";
 
@@ -25,6 +26,24 @@ export async function suggestPlot(story: Story, idea: string, key: string, model
   const r = await json(key, model, `${describe(story)}\n\nPetición: ${idea || "mejora y desarrolla la trama"}\nDevuelve {"genre":"...","synopsis":"trama en uno a tres párrafos, con conflicto y posibles giros"}`);
   if (!str(r?.synopsis)) throw new Error("No llegó ninguna trama. Vuelve a intentarlo.");
   return { genre: str(r.genre), synopsis: str(r.synopsis) };
+}
+
+export async function suggestStats(story: Story, idea: string, key: string, model: string): Promise<StoryStat[]> {
+  const r = await json(key, model, `${describe(story)}\n\nPropón de 3 a 5 estadísticas cuantificables que representen cómo las decisiones afectan al protagonista en esta historia. Deben derivarse de su conflicto y contexto, tener nombres breves y descripciones concretas. Escala de 0 a 100; 50 es neutral. Indicaciones: ${idea || "elige indicadores importantes para el conflicto de la trama"}\nDevuelve {"stats":[{"name":"...","description":"...","initialValue":50}]}`);
+  const stats = (Array.isArray(r?.stats) ? r.stats : [])
+    .map((stat: { name?: unknown; description?: unknown; initialValue?: unknown }) => {
+      const initialValue = Number(stat?.initialValue);
+      return {
+        id: uid(),
+        name: str(stat?.name).trim().slice(0, 40),
+        description: str(stat?.description).trim().slice(0, 180),
+        initialValue: Number.isFinite(initialValue) ? Math.max(0, Math.min(100, Math.round(initialValue))) : 50,
+      };
+    })
+    .filter((stat: StoryStat) => stat.name && stat.description)
+    .slice(0, 5) as StoryStat[];
+  if (stats.length < 3) throw new Error("La propuesta debe incluir al menos tres estadísticas válidas. Vuelve a intentarlo.");
+  return stats;
 }
 
 export const FIELDS = { role: "Rol", personality: "Personalidad", appearance: "Apariencia", backstory: "Pasado", speech: "Forma de hablar" } as const;

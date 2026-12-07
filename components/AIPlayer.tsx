@@ -1,23 +1,16 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Story } from "@/lib/types";
+import type { AISaveGame, AIChatSave, Story } from "@/lib/types";
 import { askAI, summarize, MODELS, type AIReply, type Turn } from "@/lib/ai";
 import { toScene } from "@/lib/convert";
 import { playSound, speak } from "@/lib/sound";
 import { getPref, setPref, KEY, MODEL } from "@/lib/prefs";
 import { read, write } from "@/lib/storage";
 import { Face, Sprite } from "./art";
+import AISlots from "./AISlots";
 
 // summarized: turnos ya incluidos en la memoria. saved: turnos ya convertidos en escenas.
-interface Chat {
-  history: Turn[];
-  index: number;
-  memory?: string;
-  summarized?: number;
-  memoryByCharacter?: Record<string, { memory: string; summarized: number }>;
-  saved?: number;
-  participants?: string[];
-}
+interface Chat extends AIChatSave {}
 const empty: Chat = { history: [], index: 0 };
 const parse = (t?: Turn) => (t?.role === "model" ? (JSON.parse(t.text) as AIReply) : null);
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -47,6 +40,18 @@ function historyForCharacter(history: Turn[], characterId: string): Turn[] {
   return history.filter((turn) => turn.participants?.includes(characterId));
 }
 
+function statsFromHistory(history: Turn[], story: Story): Record<string, number> {
+  const stats = Object.fromEntries((story.stats ?? []).map((stat) => [stat.id, stat.initialValue ?? 50]));
+  const known = new Set((story.stats ?? []).map((stat) => stat.id));
+  for (const turn of history) {
+    for (const change of parse(turn)?.stats ?? []) {
+      if (!known.has(change.statId)) continue;
+      stats[change.statId] = Math.max(0, Math.min(100, (stats[change.statId] ?? 50) + change.delta));
+    }
+  }
+  return stats;
+}
+
 function participantsIn(chat: Chat, story: Story, fallbackId?: string): string[] {
   const valid = new Set(story.characters.map((c) => c.id));
   const hasTaggedHistory = chat.history.some((turn) => Array.isArray(turn.participants));
@@ -57,25 +62,40 @@ function participantsIn(chat: Chat, story: Story, fallbackId?: string): string[]
   return [...participants];
 }
 
-export default function AIPlayer({ story, onChange, onExit }: { story: Story; onChange: (s: Story) => void; onExit: () => void }) {
-  const [chat, setChat] = useState<Chat | null>(null);
+export default function AIPlayer({ story, onChange, onExit, initialSave }: {
+  story: Story;
+  onChange: (s: Story) => void;
+  onExit: () => void;
+  initialSave?: AISaveGame;
+}) {
+  const initialStats = Object.fromEntries((story.stats ?? []).map((stat) => [stat.id, stat.initialValue ?? 50]));
+  const [chat, setChat] = useState<Chat | null>(() => initialSave?.chat
+    ? { ...initialSave.chat, stats: { ...initialStats, ...initialSave.chat.stats } }
+    : null);
   const [key, setKey] = useState(() => getPref(KEY));
   const [model, setModel] = useState(() => getPref(MODEL) || MODELS[0]);
   const [setup, setSetup] = useState(() => !getPref(KEY));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [view, setView] = useState<"" | "historial" | "memoria" | "afinidad" | "personaje">("");
+  const [view, setView] = useState<"" | "historial" | "memoria" | "afinidad" | "personaje" | "guardar" | "cargar" | "estadisticas">("");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [voice, setVoice] = useState(() => getPref("vineta-voz") === "1");
-  const [selectedCharacterId, setSelectedCharacterId] = useState(story.characters[0]?.id ?? "");
-  const [threadId, setThreadId] = useState(story.characters[0]?.id ?? "protagonista");
+  const [selectedCharacterId, setSelectedCharacterId] = useState(initialSave?.characterId ?? story.characters[0]?.id ?? "");
+  const [threadId, setThreadId] = useState(initialSave?.threadId ?? story.characters[0]?.id ?? "protagonista");
   const [notice, setNotice] = useState("");
   const alive = useRef(true);
+  const skipInitialLoad = useRef(Boolean(initialSave));
+  const skipNextThreadLoad = useRef(false);
   const firstCharacterId = story.characters[0]?.id;
   const chatKey = `ia:${story.id}:${threadId}`;
 
   useEffect(() => {
+    if (initialSave) {
+      setPref(`ia-personaje:${story.id}`, initialSave.characterId);
+      setPref(threadMapKey(story.id, initialSave.characterId), initialSave.threadId);
+      return;
+    }
     const saved = getPref(`ia-personaje:${story.id}`);
     const characterId = story.characters.some((c) => c.id === saved) ? saved : firstCharacterId ?? "";
     setSelectedCharacterId(characterId);
@@ -89,6 +109,14 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
 
   useEffect(() => {
     let active = true;
+    if (skipInitialLoad.current) {
+      skipInitialLoad.current = false;
+      return () => { active = false; };
+    }
+    if (skipNextThreadLoad.current) {
+      skipNextThreadLoad.current = false;
+      return () => { active = false; };
+    }
     setChat(null);
     setInput("");
     const load = async () => {
@@ -103,7 +131,17 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
         const normalized = { ...current, history };
         const participants = participantsIn(normalized, story, fallbackId);
         participants.forEach((id) => setPref(threadMapKey(story.id, id), threadId));
-        setChat({ ...normalized, participants });
+        const loaded = { ...normalized, stats: { ...initialStats, ...normalized.stats }, participants };
+        setChat(loaded);
+        const autoSave: AISaveGame = {
+          threadId,
+          characterId: selectedCharacterId,
+          chat: loaded,
+          savedAt: new Date().toISOString(),
+        };
+        write(`ia-autoguardado:${story.id}`, autoSave).catch(() => {
+          if (active) setError("No se pudo actualizar el autoguardado de IA.");
+        });
       } catch {
         if (active) {
           setError("No se pudo cargar la conversación.");
@@ -115,9 +153,16 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
     return () => { active = false; };
   }, [chatKey, firstCharacterId, story.id, story.characters, threadId]);
 
-  const keep = (c: Chat) => {
+  const keep = (c: Chat, characterId = selectedCharacterId, targetThreadId = threadId) => {
     setChat(c);
-    write(chatKey, c).catch(() => setError("No se pudo guardar la conversación."));
+    write(`ia:${story.id}:${targetThreadId}`, c).catch(() => setError("No se pudo guardar la conversación."));
+    const autoSave: AISaveGame = {
+      threadId: targetThreadId,
+      characterId,
+      chat: c,
+      savedAt: new Date().toISOString(),
+    };
+    write(`ia-autoguardado:${story.id}`, autoSave).catch(() => setError("No se pudo actualizar el autoguardado de IA."));
   };
 
   const reply = parse(chat?.history.at(-1));
@@ -198,10 +243,20 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
         } catch { /* se reintenta en el siguiente turno */ }
       }
       const playerCharacter = story.characters.find((c) => c.id === playerCharacterId);
+      const currentStats = { ...initialStats, ...base.stats };
       const next = await askAI(story, playerHistory.slice(summarized), {
-        memory, affinity: affinityOf(playerHistory), playerCharacter,
+        memory, affinity: affinityOf(playerHistory), stats: currentStats, playerCharacter,
       }, key, model);
       if (!alive.current) return;
+      const updatedStats = { ...currentStats };
+      const knownStats = new Set((story.stats ?? []).map((stat) => stat.id));
+      for (const change of next.stats ?? []) {
+        if (!knownStats.has(change.statId)) continue;
+        updatedStats[change.statId] = Math.max(0, Math.min(100,
+          (updatedStats[change.statId] ?? 50) + Math.max(-100, Math.min(100, change.delta))));
+      }
+      const reachedStats = (story.stats ?? []).filter((stat) =>
+        (currentStats[stat.id] ?? stat.initialValue ?? 50) < 100 && updatedStats[stat.id] === 100);
       const responseParticipants = [...new Set([
         ...(playerCharacter ? [playerCharacter.id] : []),
         ...next.lines.flatMap((entry) => {
@@ -223,12 +278,14 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
         [memoryKey]: { memory, summarized },
       };
       const nextChat: Chat = {
-        ...base, memoryByCharacter, history: completedHistory,
+        ...base, memoryByCharacter, history: completedHistory, stats: updatedStats,
         index: 0,
       };
       nextChat.participants = participantsIn(nextChat, story, playerCharacter?.id);
       nextChat.participants.forEach((id) => setPref(threadMapKey(story.id, id), threadId));
       keep(nextChat);
+      if (reachedStats.length)
+        setNotice(`${reachedStats.map((stat) => stat.name).join(", ")} llegó al 100%. La historia continúa.`);
       setInput("");
     } catch (e) {
       if (alive.current) setError((e as Error).message);
@@ -268,7 +325,7 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
     }
     const participants = [...new Set([...activeThreadParticipants, character.id])];
     participants.forEach((participantId) => setPref(threadMapKey(story.id, participantId), threadId));
-    setChat({ ...chat, participants });
+    keep({ ...chat, participants }, character.id, threadId);
     setNotice(`Continúas el hilo compartido${otherParticipants.length ? ` con ${otherParticipants.join(", ")}` : ""}.`);
   };
   const send = (text: string) => {
@@ -286,14 +343,14 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
         participants: selectedCharacter ? [selectedCharacter.id] : [],
       };
     }
-    ask({ ...chat, memoryByCharacter: {} }, history);
+    ask({ ...chat, memoryByCharacter: {}, stats: statsFromHistory(history, story) }, history);
   };
   const undo = () => {
     const history = tagHistory(chat.history.slice(0, -2), story);
     const previous = parse(history.at(-1));
     const participants = participantsIn({ ...chat, history, participants: [] }, story,
       story.characters.some((c) => c.id === threadId) ? threadId : undefined);
-    keep({ ...chat, history, participants, memoryByCharacter: {}, index: previous ? previous.lines.length - 1 : 0,
+    keep({ ...chat, history, participants, memoryByCharacter: {}, stats: statsFromHistory(history, story), index: previous ? previous.lines.length - 1 : 0,
       summarized: clamp(chat.summarized, history.length), saved: clamp(chat.saved, history.length) });
     setError("");
   };
@@ -304,6 +361,36 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
     keep({ ...chat, saved: chat.history.length });
     setNotice("Guardado como escena editable");
   };
+
+  const loadAISave = (save: AISaveGame) => {
+    if ((save.characterId && !story.characters.some((character) => character.id === save.characterId))
+      || !Array.isArray(save.chat?.history)) {
+      setError("Esta ranura de IA no pertenece a una partida válida de esta historia.");
+      return;
+    }
+    const restored: Chat = {
+      ...save.chat,
+      stats: { ...initialStats, ...save.chat.stats },
+    };
+    if (save.threadId !== threadId) skipNextThreadLoad.current = true;
+    setSelectedCharacterId(save.characterId);
+    setThreadId(save.threadId);
+    setPref(`ia-personaje:${story.id}`, save.characterId);
+    setPref(threadMapKey(story.id, save.characterId), save.threadId);
+    setChat(restored);
+    setView("");
+    setError("");
+    setNotice("Partida de IA cargada.");
+    write(`ia:${story.id}:${save.threadId}`, restored).catch(() => setError("No se pudo restaurar el hilo de IA."));
+    write(`ia-autoguardado:${story.id}`, { ...save, chat: restored }).catch(() => setError("No se pudo actualizar el autoguardado de IA."));
+  };
+  const currentSave: AISaveGame = {
+    threadId,
+    characterId: selectedCharacterId,
+    chat,
+    savedAt: new Date().toISOString(),
+  };
+  const activeStats = { ...initialStats, ...chat.stats };
 
   const submit = (e: FormEvent) => { e.preventDefault(); send(input); };
   const transcript = activeHistory.flatMap((t) => {
@@ -343,6 +430,9 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
         <button className="ai-options-toggle" aria-expanded={optionsOpen} aria-controls="ai-options-list"
           onClick={() => setOptionsOpen(!optionsOpen)}>☰ Opciones</button>
         <div className="ai-options-list" id="ai-options-list" aria-label="Opciones de la partida">
+          {!!story.stats?.length && <button onClick={() => setView("estadisticas")}>Estadísticas</button>}
+          <button onClick={() => setView("guardar")}>Guardar partida</button>
+          <button onClick={() => setView("cargar")}>Cargar partida</button>
           <button disabled={busy || !reply} onClick={regenerate}>Regenerar</button>
           <button disabled={busy || chat.history.length < 2} onClick={undo}>Deshacer</button>
           <button disabled={busy || !reply} onClick={toScenes}>Guardar como escena</button>
@@ -351,7 +441,7 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
           <button onClick={() => setView("historial")}>Historial</button>
           <button aria-pressed={voice} onClick={() => { setVoice(!voice); setPref("vineta-voz", voice ? "" : "1"); }}>Voz</button>
           <button onClick={() => setSetup(true)}>Contexto y clave</button>
-          <button disabled={busy} onClick={() => confirm("¿Empezar de cero esta conversación?") && keep(empty)}>Reiniciar</button>
+          <button disabled={busy} onClick={() => confirm("¿Empezar de cero esta conversación?") && keep({ ...empty, stats: initialStats })}>Reiniciar</button>
           <button onClick={onExit}>✕ Salir</button>
         </div>
       </div>
@@ -385,6 +475,31 @@ export default function AIPlayer({ story, onChange, onExit }: { story: Story; on
       {view && (
         <div className="overlay" onClick={(e) => e.stopPropagation()}>
           <button className="ai-picker-close" onClick={() => setView("")}>Cerrar</button>
+          {view === "guardar" && (
+            <>
+              <h3>Guardar partida de IA</h3>
+              <AISlots story={story} current={currentSave} onSaved={(message) => { setNotice(message); setView(""); }} />
+            </>
+          )}
+          {view === "cargar" && (
+            <>
+              <h3>Cargar partida de IA</h3>
+              <AISlots story={story} onLoad={loadAISave} />
+            </>
+          )}
+          {view === "estadisticas" && (
+            <>
+              <h3>Estado del protagonista</h3>
+              {(story.stats ?? []).map((stat) => {
+                const value = activeStats[stat.id] ?? stat.initialValue ?? 50;
+                return <div key={stat.id} className="stat-meter">
+                  <div className="stat-meter-label"><strong>{stat.name}</strong><strong>{value}%</strong></div>
+                  <progress max={100} value={value} aria-label={`${stat.name}: ${value}%`} />
+                  <p className="muted">{stat.description}</p>
+                </div>;
+              })}
+            </>
+          )}
           {view === "historial" && (transcript.length ? transcript.map((t, i) => <p key={i}>{t}</p>) : <p>Todavía no hay historial.</p>)}
           {view === "afinidad" && story.characters.map((c) => <p key={c.id}>{c.name}: {affinity[c.name]} ♥</p>)}
           {view === "personaje" && (

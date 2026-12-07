@@ -15,6 +15,16 @@
 5. Pulsa "Jugar".
 
 Todo se guarda en tu navegador. Usa "Exportar" para tener copias de seguridad.
+La pantalla principal permite continuar los autoguardados de las partidas normal y con IA.
+Ambos modos también ofrecen autoguardado; la partida normal conserva sus ranuras manuales y
+el modo IA cuenta con ranuras manuales propias.
+
+## Estadísticas de la historia
+En "Historia", puedes añadir estadísticas o pedir a Gemini que las proponga según la trama y el contexto.
+Revisa y aplica la propuesta; los valores van de 0 a 100 y comienzan en 50 salvo que los cambies.
+En "Escenas", asigna a cada decisión los cambios que produce. En el modo IA, Gemini propone cambios
+según las acciones del jugador y los valores actuales. Al llegar una estadística a 100 se muestra un
+aviso y la partida continúa; las estadísticas también forman parte del contexto de la IA.
 
 ## Jugar con IA
 Pulsa "Jugar con IA", pega tu clave de Google AI Studio y escribe. La clave se guarda solo en tu navegador

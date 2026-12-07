@@ -1,14 +1,21 @@
-import type { Character, Story } from "./types";
+import type { Character, Story, Turn } from "./types";
 import { MOODS, SOUNDS } from "./sound";
 
 export const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 
-export interface Turn { role: "user" | "model"; text: string; characterId?: string; characterName?: string; participants?: string[] }
+export type { Turn } from "./types";
 export interface AILine { speaker: string; expression: string; text: string; thought: boolean; sound?: string }
-export interface AIReply { lines: AILine[]; suggestions: string[]; affinity?: { character: string; delta: number }[]; mood?: string }
+export interface AIReply {
+  lines: AILine[];
+  suggestions: string[];
+  affinity?: { character: string; delta: number }[];
+  stats?: { statId: string; delta: number }[];
+  mood?: string;
+}
 export interface Context {
   memory: string;
   affinity: Record<string, number>;
+  stats?: Record<string, number>;
   playerCharacter?: Character;
 }
 
@@ -36,10 +43,16 @@ Resumen de lo ocurrido antes: ${context.memory || "nada todavía"}
 Afinidad actual de cada personaje con el protagonista (0 es neutral): ${JSON.stringify(context.affinity)}
 Adapta el trato de cada personaje a su afinidad.
 
+Estadísticas del protagonista (0-100): ${JSON.stringify((story.stats ?? []).map((stat) => ({
+    id: stat.id, nombre: stat.name, qué_mide: stat.description, valor: context.stats?.[stat.id] ?? stat.initialValue ?? 50,
+  })))}
+Usa estos valores para hacer que la personalidad, riesgos y posibilidades cambien coherentemente. Devuelve en "stats" solo los cambios provocados por la última decisión o acción del usuario, como {"statId":"id","delta":5}. No fuerces cambios si no corresponden.
+Si una estadística alcanza 100, muestra una consecuencia narrativa coherente con ella, pero no termines automáticamente la historia.
+
 Reglas: respeta las fichas y lo que ya ha pasado.
 No escribas contenido sexual explícito, ni romántico o sexual con menores, ni sobre personas reales.
 Responde solo con JSON:
-{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"mood":"uno de: ${MOODS.join(", ")}"}
+{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"stats":[{"statId":"id","delta":5}],"mood":"uno de: ${MOODS.join(", ")}"}
 En affinity incluye solo cambios provocados por el último mensaje (delta -1 o 1). Usa sonidos con moderación.
 Escribe de 1 a 4 líneas breves y 3 sugerencias.`;
 }
@@ -94,6 +107,8 @@ export async function askAI(story: Story, history: Turn[], context: Context, key
     suggestions: (Array.isArray(reply.suggestions) ? reply.suggestions : []).map(String).slice(0, 3),
     affinity: (Array.isArray(reply.affinity) ? reply.affinity : [])
       .map((a) => ({ character: String(a?.character ?? ""), delta: Math.sign(Number(a?.delta) || 0) })),
+    stats: (Array.isArray(reply.stats) ? reply.stats : [])
+      .map((stat) => ({ statId: String(stat?.statId ?? ""), delta: Math.round(Number(stat?.delta) || 0) })),
     mood: String(reply.mood ?? ""),
   };
 }
