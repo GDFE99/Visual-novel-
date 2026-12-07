@@ -78,7 +78,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [view, setView] = useState<"" | "historial" | "memoria" | "afinidad" | "personaje" | "guardar" | "cargar" | "estadisticas">("");
+  const [view, setView] = useState<"" | "historial" | "memoria" | "afinidad" | "perfiles" | "personaje" | "guardar" | "cargar" | "estadisticas">("");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [voice, setVoice] = useState(() => getPref("vineta-voz") === "1");
   const [selectedCharacterId, setSelectedCharacterId] = useState(initialSave?.characterId ?? story.characters[0]?.id ?? "");
@@ -438,6 +438,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
           <button disabled={busy || !reply} onClick={toScenes}>Guardar como escena</button>
           <button onClick={() => setView("memoria")}>Memoria</button>
           <button onClick={() => setView("afinidad")}>Afinidad</button>
+          <button onClick={() => setView("perfiles")}>Personajes</button>
           <button onClick={() => setView("historial")}>Historial</button>
           <button aria-pressed={voice} onClick={() => { setVoice(!voice); setPref("vineta-voz", voice ? "" : "1"); }}>Voz</button>
           <button onClick={() => setSetup(true)}>Contexto y clave</button>
@@ -502,6 +503,25 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
           )}
           {view === "historial" && (transcript.length ? transcript.map((t, i) => <p key={i}>{t}</p>) : <p>Todavía no hay historial.</p>)}
           {view === "afinidad" && story.characters.map((c) => <p key={c.id}>{c.name}: {affinity[c.name]} ♥</p>)}
+          {view === "perfiles" && (
+            <>
+              <h3>Personajes</h3>
+              {story.characters.map((c) => (
+                <article key={c.id} className="profile">
+                  <Face character={c} />
+                  <div>
+                    <h3>{c.name}</h3>
+                    <p>{[c.age && `${c.age} años`, c.gender, c.role].filter(Boolean).join(", ")}</p>
+                    {c.personality && <p><strong>Personalidad:</strong> {c.personality}</p>}
+                    {c.appearance && <p><strong>Apariencia:</strong> {c.appearance}</p>}
+                    {c.backstory && <p><strong>Historia:</strong> {c.backstory}</p>}
+                    {c.speech && <p><strong>Forma de hablar:</strong> {c.speech}</p>}
+                    <p className="hearts">Afinidad: {affinity[c.name] ?? 0} ♥</p>
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
           {view === "personaje" && (
             <>
               <h3>¿Como quién juegas?</h3>
