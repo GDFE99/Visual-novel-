@@ -1,5 +1,6 @@
 import type { Character, CharacterState, Story, Turn } from "./types";
 import { MOODS, SOUNDS } from "./sound";
+import { formatWorldTime } from "./time";
 
 export const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 
@@ -12,6 +13,10 @@ export interface AIReply {
   stats?: { statId: string; delta: number }[];
   characterStates?: CharacterState[];
   characterStateCharacterId?: string;
+  initialTime?: string;
+  timeAdvanceMinutes?: number;
+  worldTimeMinutes?: number;
+  previousWorldTimeMinutes?: number | null;
   mood?: string;
 }
 export interface Context {
@@ -19,6 +24,7 @@ export interface Context {
   affinity: Record<string, number>;
   stats?: Record<string, number>;
   characterStates?: CharacterState[];
+  worldTimeMinutes?: number;
   playerCharacter?: Character;
 }
 
@@ -42,6 +48,9 @@ Contexto e indicaciones del autor: ${story.aiContext || "ninguno"}
 Personajes:
 ${cast}
 
+Reloj compartido de la historia: ${context.worldTimeMinutes === undefined ? "aún sin establecer" : formatWorldTime(context.worldTimeMinutes)}
+Este reloj es global para todos los personajes y conversaciones de esta historia. Si aún no está establecido, infiere la hora inicial por el contexto y devuelve "initialTime" en formato HH:mm de 24 horas; si no hay pistas, usa "08:00". En esa primera respuesta, "timeAdvanceMinutes" indica cuánto pasa durante la acción narrada desde esa hora inicial. En respuestas posteriores, indica los minutos desde la respuesta anterior. Respeta siempre el reloj actual; usa un avance pequeño para hablar, más para acciones o viajes y 0 si no pasa tiempo. Nunca retrocedas ni inventes saltos largos sin motivo.
+
 Resumen de lo ocurrido antes: ${context.memory || "nada todavía"}
 Afinidad actual de cada personaje con el protagonista (0 es neutral): ${JSON.stringify(context.affinity)}
 Adapta el trato de cada personaje a su afinidad.
@@ -58,7 +67,7 @@ Analiza el contexto y devuelve en "characterStates" una instantánea completa de
 Reglas: respeta las fichas y lo que ya ha pasado.
 No escribas contenido sexual explícito, ni romántico o sexual con menores, ni sobre personas reales.
 Responde solo con JSON:
-{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"stats":[{"statId":"id","delta":5}],"characterStates":[{"name":"Riesgo de ser descubierta","description":"Se oyen pasos acercándose a su escondite.","value":75}],"mood":"uno de: ${MOODS.join(", ")}"}
+{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"stats":[{"statId":"id","delta":5}],"characterStates":[{"name":"Riesgo de ser descubierta","description":"Se oyen pasos acercándose a su escondite.","value":75}],"initialTime":"21:30","timeAdvanceMinutes":5,"mood":"uno de: ${MOODS.join(", ")}"}
 En affinity incluye solo cambios provocados por el último mensaje (delta -1 o 1). Usa sonidos con moderación.
 Escribe de 1 a 4 líneas breves y 3 sugerencias.`;
 }
@@ -123,6 +132,10 @@ export async function askAI(story: Story, history: Turn[], context: Context, key
       })).filter((state) => state.name && state.description)
       : undefined,
     characterStateCharacterId: context.playerCharacter?.id,
+    initialTime: typeof reply.initialTime === "string" ? reply.initialTime.slice(0, 12) : undefined,
+    timeAdvanceMinutes: Number.isFinite(Number(reply.timeAdvanceMinutes))
+      ? Math.max(0, Math.min(720, Math.round(Number(reply.timeAdvanceMinutes))))
+      : undefined,
     mood: String(reply.mood ?? ""),
   };
 }

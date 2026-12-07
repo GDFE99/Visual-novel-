@@ -38,3 +38,5 @@ La IA adapta sus respuestas al personaje elegido. En "Opciones", "Estado del per
 condiciones narrativas que Gemini detecta y actualiza según los hechos (por ejemplo, cansancio o riesgo
 de ser descubierto); se guardan con el hilo y cada personaje conserva su propio estado. El menú agrupa
 las acciones principales y deja las herramientas menos frecuentes en secciones desplegables.
+El reloj de la historia se establece según el contexto en la primera respuesta y avanza con las acciones.
+Es compartido entre personajes e hilos de IA, y se conserva en las ranuras y autoguardados.

@@ -77,4 +77,5 @@ export interface AISaveGame {
   characterId: string;
   chat: AIChatSave;
   savedAt: string;
+  worldTimeMinutes?: number;
 }

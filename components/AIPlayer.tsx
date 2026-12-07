@@ -6,6 +6,7 @@ import { toScene } from "@/lib/convert";
 import { playSound, speak } from "@/lib/sound";
 import { getPref, setPref, KEY, MODEL } from "@/lib/prefs";
 import { read, write } from "@/lib/storage";
+import { formatWorldTime, parseStartTime } from "@/lib/time";
 import { Face, Sprite } from "./art";
 import AISlots from "./AISlots";
 
@@ -92,11 +93,22 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   const [selectedCharacterId, setSelectedCharacterId] = useState(initialSave?.characterId ?? story.characters[0]?.id ?? "");
   const [threadId, setThreadId] = useState(initialSave?.threadId ?? story.characters[0]?.id ?? "protagonista");
   const [notice, setNotice] = useState("");
+  const [worldTimeMinutes, setWorldTimeMinutes] = useState<number | null>(initialSave?.worldTimeMinutes ?? null);
+  const [worldClockReady, setWorldClockReady] = useState(false);
   const alive = useRef(true);
+  const worldTimeRef = useRef<number | null>(initialSave?.worldTimeMinutes ?? null);
   const skipInitialLoad = useRef(Boolean(initialSave));
   const skipNextThreadLoad = useRef(false);
   const firstCharacterId = story.characters[0]?.id;
   const chatKey = `ia:${story.id}:${threadId}`;
+  const worldClockKey = `ia-reloj:${story.id}`;
+
+  const persistWorldTime = (time: number | null) => {
+    const normalized = time === null ? null : Math.max(0, Math.floor(time));
+    worldTimeRef.current = normalized;
+    setWorldTimeMinutes(normalized);
+    write(worldClockKey, normalized).catch(() => setError("No se pudo guardar el reloj de la historia."));
+  };
 
   useEffect(() => {
     if (initialSave) {
@@ -114,6 +126,38 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
     alive.current = true;
     return () => { alive.current = false; };
   }, [story.id]);
+
+  useEffect(() => {
+    let active = true;
+    setWorldClockReady(false);
+    const load = async () => {
+      try {
+        let savedTime = initialSave?.worldTimeMinutes;
+        if (typeof savedTime !== "number" || !Number.isFinite(savedTime) || savedTime < 0)
+          savedTime = await read<number>(worldClockKey);
+        if (!active) return;
+        const time = typeof savedTime === "number" && Number.isFinite(savedTime) && savedTime >= 0
+          ? Math.floor(savedTime)
+          : null;
+        worldTimeRef.current = time;
+        setWorldTimeMinutes(time);
+        if (initialSave?.worldTimeMinutes !== undefined && time !== null)
+          write(worldClockKey, time).catch(() => {
+            if (active) setError("No se pudo actualizar el reloj de la historia.");
+          });
+      } catch {
+        if (active) {
+          worldTimeRef.current = null;
+          setWorldTimeMinutes(null);
+          setError("No se pudo cargar el reloj de la historia.");
+        }
+      } finally {
+        if (active) setWorldClockReady(true);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [initialSave?.worldTimeMinutes, worldClockKey]);
 
   useEffect(() => {
     let active = true;
@@ -146,6 +190,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
           characterId: selectedCharacterId,
           chat: loaded,
           savedAt: new Date().toISOString(),
+          worldTimeMinutes: worldTimeRef.current ?? undefined,
         };
         write(`ia-autoguardado:${story.id}`, autoSave).catch(() => {
           if (active) setError("No se pudo actualizar el autoguardado de IA.");
@@ -169,6 +214,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
       characterId,
       chat: c,
       savedAt: new Date().toISOString(),
+      worldTimeMinutes: worldTimeRef.current ?? undefined,
     };
     write(`ia-autoguardado:${story.id}`, autoSave).catch(() => setError("No se pudo actualizar el autoguardado de IA."));
   };
@@ -231,8 +277,14 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   const positions = visible.length === 1 ? ["centro"] : visible.length === 2 ? ["izquierda", "derecha"] : ["izquierda", "centro", "derecha"];
 
   // Pide la respuesta a un historial que termina en un mensaje del usuario.
-  const ask = async (base: Chat, history: Turn[], playerCharacterId = selectedCharacter?.id) => {
+  const ask = async (
+    base: Chat,
+    history: Turn[],
+    playerCharacterId = selectedCharacter?.id,
+    requestWorldTime = worldTimeRef.current,
+  ) => {
     if (busy) return;
+    if (!worldClockReady) return setError("Espera a que se cargue el reloj de la historia.");
     if (!key) return setSetup(true);
     setBusy(true); setError(""); setNotice("");
     try {
@@ -259,8 +311,15 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
       const next = await askAI(story, playerHistory.slice(summarized), {
         memory, affinity: affinityOf(playerHistory), stats: currentStats,
         characterStates: currentCharacterStates, playerCharacter,
+        worldTimeMinutes: requestWorldTime ?? undefined,
       }, key, model);
       if (!alive.current) return;
+      const nextWorldTime = requestWorldTime === null
+        ? (parseStartTime(next.initialTime) ?? 8 * 60) + (next.timeAdvanceMinutes ?? 0)
+        : requestWorldTime + (next.timeAdvanceMinutes ?? 5);
+      next.previousWorldTimeMinutes = requestWorldTime;
+      next.worldTimeMinutes = nextWorldTime;
+      persistWorldTime(nextWorldTime);
       next.characterStates ??= currentCharacterStates;
       next.characterStateCharacterId = playerCharacter?.id;
       const updatedStats = { ...currentStats };
@@ -356,6 +415,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   const clamp = (n: number | undefined, max: number) => Math.min(n ?? 0, Math.max(max, 0));
   const regenerate = () => {
     const history = tagHistory(chat.history.slice(0, -1), story);
+    const previousReply = parse(chat.history.at(-1));
     const lastTurn = history.at(-1);
     if (lastTurn?.role === "user") {
       history[history.length - 1] = {
@@ -363,10 +423,18 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
         participants: selectedCharacter ? [selectedCharacter.id] : [],
       };
     }
-    ask({ ...chat, memoryByCharacter: {}, stats: statsFromHistory(history, story) }, history);
+    const regenerateFromTime = previousReply?.worldTimeMinutes === worldTimeRef.current
+      && previousReply.previousWorldTimeMinutes !== undefined
+      ? previousReply.previousWorldTimeMinutes
+      : worldTimeRef.current;
+    ask({ ...chat, memoryByCharacter: {}, stats: statsFromHistory(history, story) }, history, selectedCharacter?.id, regenerateFromTime);
   };
   const undo = () => {
     const history = tagHistory(chat.history.slice(0, -2), story);
+    const removedReply = parse(chat.history.at(-1));
+    if (removedReply?.worldTimeMinutes === worldTimeRef.current
+      && removedReply.previousWorldTimeMinutes !== undefined)
+      persistWorldTime(removedReply.previousWorldTimeMinutes);
     const previous = parse(history.at(-1));
     const participants = participantsIn({ ...chat, history, participants: [] }, story,
       story.characters.some((c) => c.id === threadId) ? threadId : undefined);
@@ -392,6 +460,8 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
       ...save.chat,
       stats: { ...initialStats, ...save.chat.stats },
     };
+    if (typeof save.worldTimeMinutes === "number" && Number.isFinite(save.worldTimeMinutes) && save.worldTimeMinutes >= 0)
+      persistWorldTime(save.worldTimeMinutes);
     if (save.threadId !== threadId) skipNextThreadLoad.current = true;
     setSelectedCharacterId(save.characterId);
     setThreadId(save.threadId);
@@ -402,13 +472,16 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
     setError("");
     setNotice("Partida de IA cargada.");
     write(`ia:${story.id}:${save.threadId}`, restored).catch(() => setError("No se pudo restaurar el hilo de IA."));
-    write(`ia-autoguardado:${story.id}`, { ...save, chat: restored }).catch(() => setError("No se pudo actualizar el autoguardado de IA."));
+    write(`ia-autoguardado:${story.id}`, {
+      ...save, chat: restored, worldTimeMinutes: worldTimeRef.current ?? undefined,
+    }).catch(() => setError("No se pudo actualizar el autoguardado de IA."));
   };
   const currentSave: AISaveGame = {
     threadId,
     characterId: selectedCharacterId,
     chat,
     savedAt: new Date().toISOString(),
+    worldTimeMinutes: worldTimeRef.current ?? undefined,
   };
   const activeStats = { ...initialStats, ...chat.stats };
 
@@ -437,7 +510,8 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
           disabled={busy} onClick={(e) => { e.stopPropagation(); setOptionsOpen(false); setView("personaje"); }}>
           <Face character={selectedCharacter} />
           <span><small>Juegas como</small><strong>{selectedCharacter.name}</strong>
-            <small>{activeThreadParticipants.length > 1 ? "Hilo compartido" : "Hilo privado"}</small></span>
+            <small>{activeThreadParticipants.length > 1 ? "Hilo compartido" : "Hilo privado"}</small>
+            <small>{worldClockReady ? formatWorldTime(worldTimeMinutes) : "Cargando reloj..."}</small></span>
           <span className="ai-player-badge-chevron" aria-hidden="true">⌄</span>
         </button>
       )}
@@ -503,7 +577,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
         {done && (
           <form onSubmit={submit} onClick={(e) => e.stopPropagation()}>
             <input aria-label="Tu respuesta" placeholder="¿Qué dices o haces?" value={input} onChange={(e) => setInput(e.target.value)} />
-            <button className="primary" disabled={busy}>Enviar</button>
+            <button className="primary" disabled={busy || !worldClockReady}>Enviar</button>
           </form>
         )}
       </div>
