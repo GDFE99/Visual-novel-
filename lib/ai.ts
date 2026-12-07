@@ -13,6 +13,9 @@ export interface AIReply {
   stats?: { statId: string; delta: number }[];
   characterStates?: CharacterState[];
   characterStateCharacterId?: string;
+  characterLocations?: { character: string; location: string }[];
+  worldLocations?: Record<string, string>;
+  previousWorldLocations?: Record<string, string>;
   initialTime?: string;
   timeAdvanceMinutes?: number;
   worldTimeMinutes?: number;
@@ -24,6 +27,7 @@ export interface Context {
   affinity: Record<string, number>;
   stats?: Record<string, number>;
   characterStates?: CharacterState[];
+  characterLocations?: Record<string, string>;
   worldTimeMinutes?: number;
   playerCharacter?: Character;
 }
@@ -51,6 +55,12 @@ ${cast}
 Reloj compartido de la historia: ${context.worldTimeMinutes === undefined ? "aún sin establecer" : formatWorldTime(context.worldTimeMinutes)}
 Este reloj es global para todos los personajes y conversaciones de esta historia. Si aún no está establecido, infiere la hora inicial por el contexto y devuelve "initialTime" en formato HH:mm de 24 horas; si no hay pistas, usa "08:00". En esa primera respuesta, "timeAdvanceMinutes" indica cuánto pasa durante la acción narrada desde esa hora inicial. En respuestas posteriores, indica los minutos desde la respuesta anterior. Respeta siempre el reloj actual; usa un avance pequeño para hablar, más para acciones o viajes y 0 si no pasa tiempo. Nunca retrocedas ni inventes saltos largos sin motivo.
 
+Ubicaciones actuales compartidas: ${JSON.stringify(story.characters.map((character) => ({
+    character: character.name,
+    location: context.characterLocations?.[character.id] ?? "Sin determinar",
+  })))}
+Las ubicaciones son globales para toda la historia, no cambian al cambiar el personaje controlado. Devuelve en "characterLocations" solo las ubicaciones que cambien por hechos narrados en esta respuesta, usando el nombre exacto del personaje. Mantén intactas las ubicaciones de quienes no se muevan. Nunca teletransportes personajes: solo cambia su ubicación si la narración muestra claramente que se desplazan o llegan a otro lugar; si no se sabe dónde está alguien, déjalo sin determinar. Narra el viaje o movimiento cuando corresponda.
+
 Resumen de lo ocurrido antes: ${context.memory || "nada todavía"}
 Afinidad actual de cada personaje con el protagonista (0 es neutral): ${JSON.stringify(context.affinity)}
 Adapta el trato de cada personaje a su afinidad.
@@ -67,7 +77,7 @@ Analiza el contexto y devuelve en "characterStates" una instantánea completa de
 Reglas: respeta las fichas y lo que ya ha pasado.
 No escribas contenido sexual explícito, ni romántico o sexual con menores, ni sobre personas reales.
 Responde solo con JSON:
-{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"stats":[{"statId":"id","delta":5}],"characterStates":[{"name":"Riesgo de ser descubierta","description":"Se oyen pasos acercándose a su escondite.","value":75}],"initialTime":"21:30","timeAdvanceMinutes":5,"mood":"uno de: ${MOODS.join(", ")}"}
+{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"stats":[{"statId":"id","delta":5}],"characterStates":[{"name":"Riesgo de ser descubierta","description":"Se oyen pasos acercándose a su escondite.","value":75}],"characterLocations":[{"character":"nombre exacto","location":"Casa de Ana"}],"initialTime":"21:30","timeAdvanceMinutes":5,"mood":"uno de: ${MOODS.join(", ")}"}
 En affinity incluye solo cambios provocados por el último mensaje (delta -1 o 1). Usa sonidos con moderación.
 Escribe de 1 a 4 líneas breves y 3 sugerencias.`;
 }
@@ -132,6 +142,12 @@ export async function askAI(story: Story, history: Turn[], context: Context, key
       })).filter((state) => state.name && state.description)
       : undefined,
     characterStateCharacterId: context.playerCharacter?.id,
+    characterLocations: Array.isArray(reply.characterLocations)
+      ? reply.characterLocations.slice(0, story.characters.length).map((entry) => ({
+        character: String(entry?.character ?? "").trim().slice(0, 100),
+        location: String(entry?.location ?? "").trim().slice(0, 120),
+      })).filter((entry) => entry.character && entry.location)
+      : undefined,
     initialTime: typeof reply.initialTime === "string" ? reply.initialTime.slice(0, 12) : undefined,
     timeAdvanceMinutes: Number.isFinite(Number(reply.timeAdvanceMinutes))
       ? Math.max(0, Math.min(720, Math.round(Number(reply.timeAdvanceMinutes))))

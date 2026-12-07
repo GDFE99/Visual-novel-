@@ -78,4 +78,5 @@ export interface AISaveGame {
   chat: AIChatSave;
   savedAt: string;
   worldTimeMinutes?: number;
+  characterLocations?: Record<string, string>;
 }
