@@ -44,6 +44,8 @@ export interface Story {
 
 export interface StoryStat { id: string; name: string; description: string; initialValue?: number }
 
+export interface CharacterState { name: string; description: string; value: number }
+
 export interface SaveGame {
   sceneId: string;
   lineIndex: number;

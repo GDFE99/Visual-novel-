@@ -34,4 +34,7 @@ Pulsa el retrato "Juegas como" para cambiar de personaje. Los personajes de "En 
 continúan el hilo compartido. "Conversaciones guardadas" retoma hilos anteriores; "Otras historias"
 abre el hilo privado del personaje. Cada uno conserva su perspectiva y memoria, y no recibe turnos de
 conversaciones en las que no participó.
-La IA adapta sus respuestas al personaje elegido.
+La IA adapta sus respuestas al personaje elegido. En "Opciones", "Estado del personaje" muestra
+condiciones narrativas que Gemini detecta y actualiza según los hechos (por ejemplo, cansancio o riesgo
+de ser descubierto); se guardan con el hilo y cada personaje conserva su propio estado. El menú agrupa
+las acciones principales y deja las herramientas menos frecuentes en secciones desplegables.

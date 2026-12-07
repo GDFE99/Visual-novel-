@@ -52,6 +52,14 @@ function statsFromHistory(history: Turn[], story: Story): Record<string, number>
   return stats;
 }
 
+function statesForCharacter(history: Turn[], characterId: string) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const reply = parse(history[i]);
+    if (reply?.characterStateCharacterId === characterId && reply.characterStates) return reply.characterStates;
+  }
+  return [];
+}
+
 function participantsIn(chat: Chat, story: Story, fallbackId?: string): string[] {
   const valid = new Set(story.characters.map((c) => c.id));
   const hasTaggedHistory = chat.history.some((turn) => Array.isArray(turn.participants));
@@ -196,6 +204,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   const activeHistory = selectedCharacter
     ? historyForCharacter(tagHistory(chat.history, story), selectedCharacter.id)
     : tagHistory(chat.history, story);
+  const activeCharacterStates = selectedCharacter ? statesForCharacter(activeHistory, selectedCharacter.id) : [];
   const activeMemory = selectedCharacter ? chat.memoryByCharacter?.[selectedCharacter.id]?.memory ?? "" : "";
   const activeThreadParticipants = participantsIn(chat, story, selectedCharacter?.id);
   const activeThreadParticipantIds = new Set(activeThreadParticipants);
@@ -244,10 +253,16 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
       }
       const playerCharacter = story.characters.find((c) => c.id === playerCharacterId);
       const currentStats = { ...initialStats, ...base.stats };
+      const currentCharacterStates = playerCharacter
+        ? statesForCharacter(playerHistory, playerCharacter.id)
+        : [];
       const next = await askAI(story, playerHistory.slice(summarized), {
-        memory, affinity: affinityOf(playerHistory), stats: currentStats, playerCharacter,
+        memory, affinity: affinityOf(playerHistory), stats: currentStats,
+        characterStates: currentCharacterStates, playerCharacter,
       }, key, model);
       if (!alive.current) return;
+      next.characterStates ??= currentCharacterStates;
+      next.characterStateCharacterId = playerCharacter?.id;
       const updatedStats = { ...currentStats };
       const knownStats = new Set((story.stats ?? []).map((stat) => stat.id));
       for (const change of next.stats ?? []) {
@@ -257,6 +272,8 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
       }
       const reachedStats = (story.stats ?? []).filter((stat) =>
         (currentStats[stat.id] ?? stat.initialValue ?? 50) < 100 && updatedStats[stat.id] === 100);
+      const reachedStates = (next.characterStates ?? []).filter((state) =>
+        state.value === 100 && !currentCharacterStates.some((previous) => previous.name === state.name && previous.value === 100));
       const responseParticipants = [...new Set([
         ...(playerCharacter ? [playerCharacter.id] : []),
         ...next.lines.flatMap((entry) => {
@@ -284,8 +301,11 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
       nextChat.participants = participantsIn(nextChat, story, playerCharacter?.id);
       nextChat.participants.forEach((id) => setPref(threadMapKey(story.id, id), threadId));
       keep(nextChat);
-      if (reachedStats.length)
-        setNotice(`${reachedStats.map((stat) => stat.name).join(", ")} llegó al 100%. La historia continúa.`);
+      const notices = [
+        reachedStats.length && `${reachedStats.map((stat) => stat.name).join(", ")} llegó al 100%.`,
+        reachedStates.length && `Estado crítico: ${reachedStates.map((state) => state.name).join(", ")}.`,
+      ].filter(Boolean);
+      if (notices.length) setNotice(`${notices.join(" ")} La historia continúa.`);
       setInput("");
     } catch (e) {
       if (alive.current) setError((e as Error).message);
@@ -430,20 +450,35 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
         <button className="ai-options-toggle" aria-expanded={optionsOpen} aria-controls="ai-options-list"
           onClick={() => setOptionsOpen(!optionsOpen)}>☰ Opciones</button>
         <div className="ai-options-list" id="ai-options-list" aria-label="Opciones de la partida">
-          {!!story.stats?.length && <button onClick={() => setView("estadisticas")}>Estadísticas</button>}
+          <button onClick={() => setView("estadisticas")}>Estado del personaje</button>
           <button onClick={() => setView("guardar")}>Guardar partida</button>
           <button onClick={() => setView("cargar")}>Cargar partida</button>
-          <button disabled={busy || !reply} onClick={regenerate}>Regenerar</button>
-          <button disabled={busy || chat.history.length < 2} onClick={undo}>Deshacer</button>
-          <button disabled={busy || !reply} onClick={toScenes}>Guardar como escena</button>
-          <button onClick={() => setView("memoria")}>Memoria</button>
-          <button onClick={() => setView("afinidad")}>Afinidad</button>
           <button onClick={() => setView("perfiles")}>Personajes</button>
-          <button onClick={() => setView("historial")}>Historial</button>
-          <button aria-pressed={voice} onClick={() => { setVoice(!voice); setPref("vineta-voz", voice ? "" : "1"); }}>Voz</button>
-          <button onClick={() => setSetup(true)}>Contexto y clave</button>
-          <button disabled={busy} onClick={() => confirm("¿Empezar de cero esta conversación?") && keep({ ...empty, stats: initialStats })}>Reiniciar</button>
-          <button onClick={onExit}>✕ Salir</button>
+          <details className="ai-options-group">
+            <summary>Respuesta y escena</summary>
+            <div className="ai-options-group-actions">
+              <button disabled={busy || !reply} onClick={regenerate}>Regenerar respuesta</button>
+              <button disabled={busy || chat.history.length < 2} onClick={undo}>Deshacer turno</button>
+              <button disabled={busy || !reply} onClick={toScenes}>Guardar como escena</button>
+            </div>
+          </details>
+          <details className="ai-options-group">
+            <summary>Información e IA</summary>
+            <div className="ai-options-group-actions">
+              <button onClick={() => setView("afinidad")}>Afinidad</button>
+              <button onClick={() => setView("memoria")}>Memoria</button>
+              <button onClick={() => setView("historial")}>Historial</button>
+              <button aria-pressed={voice} onClick={() => { setVoice(!voice); setPref("vineta-voz", voice ? "" : "1"); }}>Voz</button>
+              <button onClick={() => setSetup(true)}>Contexto y clave</button>
+            </div>
+          </details>
+          <details className="ai-options-group">
+            <summary>Salir o reiniciar</summary>
+            <div className="ai-options-group-actions">
+              <button disabled={busy} onClick={() => confirm("¿Empezar de cero esta conversación?") && keep({ ...empty, stats: initialStats })}>Reiniciar partida</button>
+              <button onClick={onExit}>Salir</button>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -490,15 +525,30 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
           )}
           {view === "estadisticas" && (
             <>
-              <h3>Estado del protagonista</h3>
-              {(story.stats ?? []).map((stat) => {
-                const value = activeStats[stat.id] ?? stat.initialValue ?? 50;
-                return <div key={stat.id} className="stat-meter">
-                  <div className="stat-meter-label"><strong>{stat.name}</strong><strong>{value}%</strong></div>
-                  <progress max={100} value={value} aria-label={`${stat.name}: ${value}%`} />
-                  <p className="muted">{stat.description}</p>
-                </div>;
-              })}
+              <h3>Estado de {selectedCharacter?.name ?? "tu personaje"}</h3>
+              <p className="muted">La IA actualiza estas condiciones según lo que ocurre en la historia.</p>
+              {activeCharacterStates.length
+                ? activeCharacterStates.map((state) => (
+                  <div key={state.name} className="stat-meter">
+                    <div className="stat-meter-label"><strong>{state.name}</strong><strong>{state.value}%</strong></div>
+                    <progress max={100} value={state.value} aria-label={`${state.name}: ${state.value}%`} />
+                    <p className="muted">{state.description}</p>
+                  </div>
+                ))
+                : <p className="muted">Aún no hay condiciones destacables. La IA las detectará al avanzar la historia.</p>}
+              {!!story.stats?.length && (
+                <>
+                  <h3>Indicadores de la historia</h3>
+                  {(story.stats ?? []).map((stat) => {
+                    const value = activeStats[stat.id] ?? stat.initialValue ?? 50;
+                    return <div key={stat.id} className="stat-meter">
+                      <div className="stat-meter-label"><strong>{stat.name}</strong><strong>{value}%</strong></div>
+                      <progress max={100} value={value} aria-label={`${stat.name}: ${value}%`} />
+                      <p className="muted">{stat.description}</p>
+                    </div>;
+                  })}
+                </>
+              )}
             </>
           )}
           {view === "historial" && (transcript.length ? transcript.map((t, i) => <p key={i}>{t}</p>) : <p>Todavía no hay historial.</p>)}

@@ -268,8 +268,41 @@ button,.button { min-height:42px; line-height:1.2; }
   }
 }
 
-.ai-options-toggle { display:none; }
-.ai-options-list { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
+.ai-options { left:auto; right:16px; width:auto; flex-direction:column; align-items:flex-end; overflow:visible; z-index:8; }
+.ai-options-toggle { display:block; min-width:118px; }
+.ai-options-list {
+  display:none;
+  position:absolute;
+  top:calc(100% + 4px);
+  right:0;
+  width:min(320px,calc(100vw - 32px));
+  max-height:min(65dvh,520px);
+  overflow:auto;
+  flex-direction:column;
+  flex-wrap:nowrap;
+  justify-content:flex-start;
+  gap:5px;
+  padding:8px;
+  background:var(--paper);
+  border:3px solid var(--ink);
+  box-shadow:5px 5px 0 var(--ink);
+  pointer-events:auto;
+}
+.ai-options.open .ai-options-list { display:flex; }
+.ai-options-list button { width:100%; min-height:44px; text-align:left; font-size:1rem; padding:7px 10px; }
+.ai-options-group { border:2px solid var(--ink); background:rgba(191,227,255,.25); }
+.ai-options-group > summary {
+  cursor:pointer;
+  padding:9px 10px;
+  font-family:var(--title);
+  font-size:1.05rem;
+  letter-spacing:.04em;
+  list-style:none;
+}
+.ai-options-group > summary::-webkit-details-marker { display:none; }
+.ai-options-group > summary::after { content:"+"; float:right; }
+.ai-options-group[open] > summary::after { content:"-"; }
+.ai-options-group-actions { display:grid; gap:4px; padding:0 6px 6px; }
 .ai-player-badge {
   position:absolute;
   top:70px;
@@ -350,35 +383,8 @@ button,.button { min-height:42px; line-height:1.2; }
 }
 
 @media (max-width:700px) {
-  .ai-options {
-    left:auto;
-    right:8px;
-    width:auto;
-    flex-direction:column;
-    align-items:flex-end;
-    overflow:visible;
-  }
-  .ai-options-toggle { display:block; min-width:118px; }
-  .ai-options-list {
-    display:none;
-    position:absolute;
-    top:calc(100% + 4px);
-    right:0;
-    width:min(280px,calc(100vw - 16px));
-    max-height:calc(100dvh - 130px);
-    overflow:auto;
-    flex-direction:column;
-    flex-wrap:nowrap;
-    justify-content:flex-start;
-    gap:4px;
-    padding:8px;
-    background:var(--paper);
-    border:3px solid var(--ink);
-    box-shadow:5px 5px 0 var(--ink);
-    pointer-events:auto;
-  }
-  .ai-options.open .ai-options-list { display:flex; }
-  .ai-options-list button { width:100%; min-height:44px; text-align:left; font-size:1rem; padding:7px 10px; }
+  .ai-options { right:8px; }
+  .ai-options-list { width:min(320px,calc(100vw - 16px)); max-height:calc(100dvh - 130px); }
   .ai-player-badge { top:calc(env(safe-area-inset-top) + 56px); left:8px; }
   .ai-character-list { grid-template-columns:1fr; }
 }
