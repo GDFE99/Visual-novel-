@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import type { Story, StoryStat } from "@/lib/types";
+import type { AIEnding, Story, StoryStat } from "@/lib/types";
 import { uid } from "@/lib/factory";
 import { Select, Text } from "./fields";
 import Characters from "./Characters";
@@ -9,7 +9,7 @@ import Scenes from "./Scenes";
 import SceneMap from "./SceneMap";
 import Extras from "./Extras";
 import Assistant from "./Assistant";
-import { suggestPlot, suggestStats } from "@/lib/assist";
+import { suggestAIEndings, suggestField, suggestPlot, suggestStats } from "@/lib/assist";
 import { download, exportGame } from "@/lib/share";
 
 export interface TabProps { story: Story; onChange: (s: Story) => void }
@@ -50,10 +50,14 @@ export default function Editor({ story, onChange, onBack, onPlay, onAI }: TabPro
       </div>
       {tab === "Historia" && (
         <section className="panel">
-          <Text label="Título" value={story.title} onChange={(title) => onChange({ ...story, title })} />
-          <Text label="Género" value={story.genre} onChange={(genre) => onChange({ ...story, genre })} />
-          <Text label="Trama / sinopsis" area value={story.synopsis} onChange={(synopsis) => onChange({ ...story, synopsis })} />
-          <Text label="Contexto para la IA: mundo, tono, reglas, secretos, hacia dónde va la historia" area value={story.aiContext ?? ""} onChange={(aiContext) => onChange({ ...story, aiContext })} />
+          <Text label="Título" value={story.title} onChange={(title) => onChange({ ...story, title })}
+            suggest={(key, model) => suggestField(story, "Título de la historia", story.title, key, model)} />
+          <Text label="Género" value={story.genre} onChange={(genre) => onChange({ ...story, genre })}
+            suggest={(key, model) => suggestField(story, "Género", story.genre, key, model)} />
+          <Text label="Trama / sinopsis" area value={story.synopsis} onChange={(synopsis) => onChange({ ...story, synopsis })}
+            suggest={(key, model) => suggestField(story, "Trama o sinopsis", story.synopsis, key, model)} />
+          <Text label="Contexto para la IA: mundo, tono, reglas, secretos, hacia dónde va la historia" area value={story.aiContext ?? ""} onChange={(aiContext) => onChange({ ...story, aiContext })}
+            suggest={(key, model) => suggestField(story, "Contexto e instrucciones para la IA", story.aiContext ?? "", key, model)} />
           <Assistant label="Ayúdame con la trama" placeholder="Ej.: añade un misterio y un giro inesperado"
             ask={(idea, key, model) => suggestPlot(story, idea, key, model)}
             preview={(r) => <><p><strong>Género:</strong> {r.genre || "sin cambios"}</p><p className="pre">{r.synopsis}</p><p className="muted">Al aplicar se reemplaza la trama actual.</p></>}
@@ -64,10 +68,10 @@ export default function Editor({ story, onChange, onBack, onPlay, onAI }: TabPro
             <section key={stat.id} className="panel stat-editor">
               <Text label="Nombre" value={stat.name} onChange={(name) => onChange({
                 ...story, stats: story.stats?.map((item) => item.id === stat.id ? { ...item, name } : item),
-              })} />
+              })} suggest={(key, model) => suggestField(story, `Nombre de la estadística ${stat.name}`, stat.name, key, model)} />
               <Text label="Qué representa" area value={stat.description} onChange={(description) => onChange({
                 ...story, stats: story.stats?.map((item) => item.id === stat.id ? { ...item, description } : item),
-              })} />
+              })} suggest={(key, model) => suggestField(story, `Qué representa la estadística ${stat.name}`, stat.description, key, model)} />
               <label className="field"><span>Valor inicial (0-100)</span>
                 <input type="number" min={0} max={100} value={stat.initialValue ?? 50} onChange={(e) => onChange({
                   ...story, stats: story.stats?.map((item) => item.id === stat.id
@@ -107,6 +111,40 @@ export default function Editor({ story, onChange, onBack, onPlay, onAI }: TabPro
                 choices: item.choices.map((choice) => ({ ...choice, stats: {} })),
               })),
             })} />
+          <h3>Finales del modo IA</h3>
+          <p className="muted">Genera varios desenlaces que Gemini activará según las estadísticas y las acciones o respuestas registradas en el hilo.</p>
+          {(story.aiEndings ?? []).map((ending) => {
+            const update = (patch: Partial<AIEnding>) => onChange({
+              ...story,
+              aiEndings: story.aiEndings?.map((item) => item.id === ending.id ? { ...item, ...patch } : item),
+            });
+            return (
+              <section key={ending.id} className="panel stat-editor">
+                <Text label="Nombre del final" value={ending.title} onChange={(title) => update({ title })}
+                  suggest={(key, model) => suggestField(story, `Nombre del final "${ending.title}"`, ending.title, key, model)} />
+                <Text label="Condiciones: estadísticas y acciones necesarias" area value={ending.condition} onChange={(condition) => update({ condition })}
+                  suggest={(key, model) => suggestField(story, `Condiciones para activar el final "${ending.title}"`, ending.condition, key, model)} />
+                <Text label="Resultado narrativo esperado" area value={ending.outcome} onChange={(outcome) => update({ outcome })}
+                  suggest={(key, model) => suggestField(story, `Resultado narrativo del final "${ending.title}"`, ending.outcome, key, model)} />
+                <button className="danger" onClick={() => onChange({
+                  ...story, aiEndings: story.aiEndings?.filter((item) => item.id !== ending.id),
+                })}>Quitar final</button>
+              </section>
+            );
+          })}
+          {!story.stats?.length && <p className="muted">Añade al menos una estadística para generar finales condicionales.</p>}
+          <Assistant label="Generar varios finales con IA" placeholder="Ej.: un final esperanzador, uno agridulce y uno de fracaso"
+            disabled={!story.stats?.length}
+            ask={(idea, key, model) => suggestAIEndings(story, idea, key, model)}
+            preview={(endings: AIEnding[]) => <>
+              {endings.map((ending) => <div key={ending.id}>
+                <p><strong>{ending.title}</strong></p>
+                <p><strong>Se activa cuando:</strong> {ending.condition}</p>
+                <p><strong>Resultado:</strong> {ending.outcome}</p>
+              </div>)}
+              <p className="muted">Al aplicar, se añaden estos finales a los que ya existen.</p>
+            </>}
+            apply={(endings) => onChange({ ...story, aiEndings: [...(story.aiEndings ?? []), ...endings] })} />
         </section>
       )}
       {tab === "Personajes" && <Characters story={story} onChange={onChange} />}

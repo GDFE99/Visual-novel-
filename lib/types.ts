@@ -39,12 +39,20 @@ export interface Story {
   id: string; title: string; genre: string; synopsis: string;
   characters: Character[]; backgrounds: Background[]; scenes: Scene[];
   stats?: StoryStat[];
+  aiEndings?: AIEnding[];
   aiContext?: string; cover?: string; titleMusic?: string; gallery?: Background[]; moods?: Record<string, string>;
 }
 
 export interface StoryStat { id: string; name: string; description: string; initialValue?: number }
 
 export interface CharacterState { name: string; description: string; value: number }
+
+export interface AIEnding {
+  id: string;
+  title: string;
+  condition: string;
+  outcome: string;
+}
 
 export interface SaveGame {
   sceneId: string;

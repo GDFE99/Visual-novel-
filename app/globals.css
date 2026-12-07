@@ -57,6 +57,14 @@ button:active,.button:active { transform:translate(4px,4px); box-shadow:none; }
 .columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
 .field { display:block; margin:10px 0; }
 .field span { display:block; font-weight:700; margin-bottom:4px; }
+.ai-text-field-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+.ai-text-field-heading label { font-weight:700; }
+.ai-field-propose,.ai-field-key button { min-height:32px; padding:3px 8px; font-size:.8rem; box-shadow:2px 2px 0 var(--ink); }
+.ai-field-key { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; margin-top:6px; }
+.ai-field-error { margin:6px 0; color:#b3001b; font-size:.9rem; }
+.ai-field-proposal { margin-top:8px; padding:8px; overflow-wrap:anywhere; background:var(--blue); border:2px solid var(--ink); }
+.ai-field-proposal > p { margin:0 0 8px; white-space:pre-wrap; }
+.ai-field-proposal .row { margin:0; }
 input,textarea,select { width:100%; background:#fff; color:var(--ink); border:2px solid var(--ink); border-radius:0; padding:9px; font:inherit; }
 input:focus,textarea:focus,select:focus { box-shadow:4px 4px 0 var(--yellow); }
 input[type=color] { width:60px; height:40px; padding:2px; }
@@ -399,6 +407,7 @@ button,.button { min-height:42px; line-height:1.2; }
 .ai-call-continue { display:flex; flex:1; align-items:center; justify-content:center; margin:0; font-size:.9rem; }
 .ai-call-suggestions { display:flex; flex:none; gap:6px; max-width:100%; overflow-x:auto; margin:0 0 6px; padding:2px; cursor:default; }
 .ai-call-suggestions button { flex:0 0 auto; min-height:36px; padding:4px 8px; font-size:.82rem; box-shadow:2px 2px 0 var(--ink); }
+.ai-ending-result { flex:none; align-self:center; margin:4px 0; padding:5px 12px; background:var(--yellow); border:2px solid var(--ink); box-shadow:2px 2px 0 var(--ink); text-align:center; }
 .ai-loading { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); margin:0; padding:10px 16px; background:var(--paper); border:3px solid var(--ink); box-shadow:4px 4px 0 var(--ink); }
 .ai-character-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:10px; margin-top:16px; }
 .ai-character-option { display:flex; align-items:center; justify-content:flex-start; gap:12px; width:100%; text-align:left; }

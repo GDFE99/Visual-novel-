@@ -5,7 +5,7 @@ import { newLine, newScene, uid } from "@/lib/factory";
 import type { TabProps } from "./Editor";
 import { SOUNDS } from "@/lib/sound";
 import Assistant from "./Assistant";
-import { suggestDialogue } from "@/lib/assist";
+import { suggestDialogue, suggestField } from "@/lib/assist";
 import { Select, Text, Upload } from "./fields";
 
 export default function Scenes({ story, onChange, initial }: TabProps & { initial?: string }) {
@@ -51,7 +51,8 @@ export default function Scenes({ story, onChange, initial }: TabProps & { initia
 
       <section className="panel">
         <div className="columns">
-          <Text label="Título de la escena" value={scene.title} onChange={(title) => set({ title })} />
+          <Text label="Título de la escena" value={scene.title} onChange={(title) => set({ title })}
+            suggest={(key, model) => suggestField(story, `Título de la escena ${scene.title}`, scene.title, key, model)} />
           <Select label="Fondo" value={scene.backgroundId} onChange={(backgroundId) => set({ backgroundId })}>
             <option value="">Sin fondo</option>
             {story.backgrounds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -114,7 +115,8 @@ export default function Scenes({ story, onChange, initial }: TabProps & { initia
                 </Select>
               )}
             </div>
-            <Text label={`Texto ${i + 1}`} area value={l.text} onChange={(text) => setLine(l.id, { text })} />
+            <Text label={`Texto ${i + 1}`} area value={l.text} onChange={(text) => setLine(l.id, { text })}
+              suggest={(key, model) => suggestField(story, `Diálogo ${i + 1} de la escena ${scene.title}`, l.text, key, model)} />
             {scene.lines.length > 1 && <button className="danger" onClick={() => set({ lines: scene.lines.filter((x) => x.id !== l.id) })}>Quitar diálogo</button>}
           </section>
         );
@@ -131,7 +133,8 @@ export default function Scenes({ story, onChange, initial }: TabProps & { initia
       <h3>Decisiones</h3>
       {scene.choices.map((c) => (
         <section key={c.id} className="panel">
-          <Text label="Texto del botón" value={c.text} onChange={(text) => setChoice(c.id, { text })} />
+          <Text label="Texto del botón" value={c.text} onChange={(text) => setChoice(c.id, { text })}
+            suggest={(key, model) => suggestField(story, `Texto de una decisión de la escena ${scene.title}`, c.text, key, model)} />
           <div className="columns">
             <Select label="Lleva a" value={c.targetId} onChange={(targetId) => setChoice(c.id, { targetId })}>{targets}</Select>
             <Select label="Cambia la afinidad de" value={c.affinityCharId} onChange={(affinityCharId) => setChoice(c.id, { affinityCharId })}>

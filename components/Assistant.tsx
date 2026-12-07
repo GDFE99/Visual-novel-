@@ -4,11 +4,12 @@ import { MODELS } from "@/lib/ai";
 import { getPref, setPref, KEY, MODEL } from "@/lib/prefs";
 
 // Pide una propuesta a la IA y la muestra antes de aplicarla.
-export default function Assistant<T>({ label, placeholder, ask, preview, apply }: {
+export default function Assistant<T>({ label, placeholder, ask, preview, apply, disabled = false }: {
   label: string; placeholder: string;
   ask: (idea: string, key: string, model: string) => Promise<T>;
   preview: (result: T) => ReactNode;
   apply: (result: T) => void;
+  disabled?: boolean;
 }) {
   const [idea, setIdea] = useState("");
   const [key, setKey] = useState(() => getPref(KEY));
@@ -36,7 +37,7 @@ export default function Assistant<T>({ label, placeholder, ask, preview, apply }
       <label className="field"><span>Indicaciones (opcional)</span>
         <textarea rows={2} placeholder={placeholder} value={idea} onChange={(e) => setIdea(e.target.value)} />
       </label>
-      <button disabled={busy || !key} onClick={run}>{busy ? "Pensando…" : result ? "Otra propuesta" : "Proponer"}</button>
+      <button disabled={busy || !key || disabled} onClick={run}>{busy ? "Pensando…" : result ? "Otra propuesta" : "Proponer"}</button>
       {error && <p className="ai-error" role="alert">{error}</p>}
       {result !== null && (
         <div className="proposal">

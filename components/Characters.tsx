@@ -7,7 +7,7 @@ import type { TabProps } from "./Editor";
 import { Select, Text, Upload } from "./fields";
 import Framing from "./Framing";
 import Assistant from "./Assistant";
-import { suggestAppearance, suggestCharacter, FIELDS, type Sheet } from "@/lib/assist";
+import { suggestAppearance, suggestCharacter, suggestField, FIELDS, type Sheet } from "@/lib/assist";
 import Generator from "./Generator";
 import { speak } from "@/lib/sound";
 
@@ -38,17 +38,23 @@ export default function Characters({ story, onChange }: TabProps) {
       {story.characters.map((c) => (
         <section key={c.id} className="panel" style={{ borderTopColor: c.color }}>
           <div className="columns">
-            <Text label="Nombre" value={c.name} onChange={(name) => set(c.id, { name })} />
-            <Text label="Edad" value={c.age} onChange={(age) => set(c.id, { age })} />
-            <Text label="Sexo / género" value={c.gender} onChange={(gender) => set(c.id, { gender })} />
-            <Text label="Rol en la historia" value={c.role} onChange={(role) => set(c.id, { role })} />
+            <Text label="Nombre" value={c.name} onChange={(name) => set(c.id, { name })}
+              suggest={(key, model) => suggestField(story, `Nombre del personaje ${c.name}`, c.name, key, model)} />
+            <Text label="Edad" value={c.age} onChange={(age) => set(c.id, { age })}
+              suggest={(key, model) => suggestField(story, `Edad del personaje ${c.name}`, c.age, key, model)} />
+            <Text label="Sexo / género" value={c.gender} onChange={(gender) => set(c.id, { gender })}
+              suggest={(key, model) => suggestField(story, `Sexo o género del personaje ${c.name}`, c.gender, key, model)} />
+            <Text label="Rol en la historia" value={c.role} onChange={(role) => set(c.id, { role })}
+              suggest={(key, model) => suggestField(story, `Rol del personaje ${c.name}`, c.role, key, model)} />
           </div>
           <Assistant label="Ayúdame con la personalidad y la ficha" placeholder="Ej.: tímida pero valiente cuando importa"
             ask={(idea, key, model) => suggestCharacter(story, c, idea, key, model)}
             preview={(r) => <>{Object.entries(FIELDS).map(([k, name]) => r[k as keyof Sheet] && <p key={k}><strong>{name}:</strong> {r[k as keyof Sheet]}</p>)}<p className="muted">Al aplicar se reemplazan estos campos.</p></>}
             apply={(r) => set(c.id, Object.fromEntries(Object.entries(r).filter(([, v]) => v)))} />
-          <Text label="Personalidad" area value={c.personality} onChange={(personality) => set(c.id, { personality })} />
-          <Text label="Apariencia" area value={c.appearance} onChange={(appearance) => set(c.id, { appearance })} />
+          <Text label="Personalidad" area value={c.personality} onChange={(personality) => set(c.id, { personality })}
+            suggest={(key, model) => suggestField(story, `Personalidad del personaje ${c.name}`, c.personality, key, model)} />
+          <Text label="Apariencia" area value={c.appearance} onChange={(appearance) => set(c.id, { appearance })}
+            suggest={(key, model) => suggestField(story, `Apariencia del personaje ${c.name}`, c.appearance, key, model)} />
           {c.expressions.length > 0 && (
             <>
               <Select label="Imagen para analizar" value={analysisImages[c.id] ?? c.expressions[0].id}
@@ -66,8 +72,10 @@ export default function Characters({ story, onChange }: TabProps) {
                 apply={(appearance) => set(c.id, { appearance })} />
             </>
           )}
-          <Text label="Pasado / biografía" area value={c.backstory} onChange={(backstory) => set(c.id, { backstory })} />
-          <Text label="Forma de hablar" value={c.speech} onChange={(speech) => set(c.id, { speech })} />
+          <Text label="Pasado / biografía" area value={c.backstory} onChange={(backstory) => set(c.id, { backstory })}
+            suggest={(key, model) => suggestField(story, `Pasado del personaje ${c.name}`, c.backstory, key, model)} />
+          <Text label="Forma de hablar" value={c.speech} onChange={(speech) => set(c.id, { speech })}
+            suggest={(key, model) => suggestField(story, `Forma de hablar del personaje ${c.name}`, c.speech, key, model)} />
           <label className="field"><span>Color del nombre</span>
             <input type="color" value={c.color} onChange={(e) => set(c.id, { color: e.target.value })} />
           </label>
@@ -76,8 +84,9 @@ export default function Characters({ story, onChange }: TabProps) {
             {c.expressions.map((x) => (
               <figure key={x.id} className="thumb">
                 <img src={x.image} alt={x.name} />
-                <input aria-label="Nombre de la expresión" value={x.name}
-                  onChange={(e) => set(c.id, { expressions: c.expressions.map((y) => (y.id === x.id ? { ...y, name: e.target.value } : y)) })} />
+                <Text label="Nombre de la expresión" value={x.name}
+                  onChange={(name) => set(c.id, { expressions: c.expressions.map((y) => (y.id === x.id ? { ...y, name } : y)) })}
+                  suggest={(key, model) => suggestField(story, `Nombre de una expresión de ${c.name}`, x.name, key, model)} />
                 <button onClick={() => strip(c, x)}>Quitar fondo</button>
                 {x.original && <button onClick={() => setImage(c, x.id, { image: x.original!, original: undefined })}>Ver original</button>}
                 <button className="danger" onClick={() => set(c.id, { expressions: c.expressions.filter((y) => y.id !== x.id) })}>Quitar</button>

@@ -279,6 +279,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
   const expressionOf = (name: string, expression: string) =>
     findCharacter(name)?.expressions.find((x) => same(x.name, expression))?.id ?? "";
   const done = chat.index >= lines.length - 1;
+  const reachedEnding = story.aiEndings?.find((ending) => ending.id === reply?.endingId);
   const affinityOf = (history: Turn[]) => {
     const total: Record<string, number> = Object.fromEntries(story.characters.map((c) => [c.name, 0]));
     for (const t of history)
@@ -472,7 +473,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
     setNotice(`Continúas el hilo compartido${otherParticipants.length ? ` con ${otherParticipants.join(", ")}` : ""}.`);
   };
   const send = (text: string) => {
-    if (text.trim()) ask(chat, [...chat.history, {
+    if (text.trim() && !reachedEnding) ask(chat, [...chat.history, {
       role: "user", text: text.trim(), characterId: selectedCharacter?.id, characterName: selectedCharacter?.name,
     }]);
   };
@@ -632,7 +633,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
           <details className="ai-options-group">
             <summary>Respuesta y escena</summary>
             <div className="ai-options-group-actions">
-              <button disabled={busy || !reply} onClick={regenerate}>Regenerar respuesta</button>
+              <button disabled={busy || !reply || Boolean(reachedEnding)} onClick={regenerate}>Regenerar respuesta</button>
               <button disabled={busy || chat.history.length < 2} onClick={undo}>Deshacer turno</button>
               <button disabled={busy || !reply} onClick={toScenes}>Guardar como escena</button>
             </div>
@@ -657,7 +658,7 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
         </div>
       </div>
 
-      {reply && done && !busy && !videoCallActive && (
+      {reply && done && !busy && !videoCallActive && !reachedEnding && (
         <div className="choices" onClick={(e) => e.stopPropagation()}>
           {reply.suggestions.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
         </div>
@@ -677,7 +678,10 @@ export default function AIPlayer({ story, onChange, onExit, initialSave }: {
             {!busy && !done && <span className="next">▼</span>}
           </p>}
         {error && <div className="ai-error" role="alert">{error}</div>}
-        {done && (
+        {done && reachedEnding && (
+          <div className="ai-ending-result" role="status"><strong>Final: {reachedEnding.title}</strong></div>
+        )}
+        {done && !reachedEnding && (
           <>
             {videoCallActive && reply && reply.suggestions.length > 0 && (
               <div className="ai-call-suggestions" onClick={(e) => e.stopPropagation()}>

@@ -25,6 +25,10 @@ Revisa y aplica la propuesta; los valores van de 0 a 100 y comienzan en 50 salvo
 En "Escenas", asigna a cada decisión los cambios que produce. En el modo IA, Gemini propone cambios
 según las acciones del jugador y los valores actuales. Al llegar una estadística a 100 se muestra un
 aviso y la partida continúa; las estadísticas también forman parte del contexto de la IA.
+En "Historia", puedes generar varios finales para el modo IA. Cada uno combina condiciones de
+estadísticas y acciones o respuestas; Gemini cierra la partida cuando considera que el historial y
+los valores actuales cumplen una de esas condiciones.
+Los campos de texto del editor ofrecen "Proponer": revisa la sugerencia de Gemini y aplícala o descártala.
 
 ## Jugar con IA
 Pulsa "Jugar con IA", pega tu clave de Google AI Studio y escribe. La clave se guarda solo en tu navegador

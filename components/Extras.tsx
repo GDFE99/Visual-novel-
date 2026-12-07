@@ -2,8 +2,9 @@
 import { uid } from "@/lib/factory";
 import { MOODS } from "@/lib/sound";
 import type { TabProps } from "./Editor";
-import { Upload } from "./fields";
+import { Text, Upload } from "./fields";
 import Generator from "./Generator";
+import { suggestField } from "@/lib/assist";
 
 export default function Extras({ story, onChange }: TabProps) {
   const gallery = story.gallery ?? [];
@@ -41,7 +42,9 @@ export default function Extras({ story, onChange }: TabProps) {
           {gallery.map((g) => (
             <figure key={g.id} className="card">
               <div className="cover" style={{ backgroundImage: `url(${g.image})` }} />
-              <input aria-label="Nombre de la imagen" value={g.name} onChange={(e) => onChange({ ...story, gallery: gallery.map((x) => (x.id === g.id ? { ...x, name: e.target.value } : x)) })} />
+              <Text label="Nombre de la imagen" value={g.name}
+                onChange={(name) => onChange({ ...story, gallery: gallery.map((x) => (x.id === g.id ? { ...x, name } : x)) })}
+                suggest={(key, model) => suggestField(story, "Nombre de una imagen especial", g.name, key, model)} />
               <button className="danger" onClick={() => onChange({
                 ...story, gallery: gallery.filter((x) => x.id !== g.id),
                 scenes: story.scenes.map((s) => ({ ...s, lines: s.lines.map((l) => (l.cgId === g.id ? { ...l, cgId: "" } : l)) })),

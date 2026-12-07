@@ -1,4 +1,4 @@
-import type { Character, Scene, Story, StoryStat } from "./types";
+import type { AIEnding, Character, Scene, Story, StoryStat } from "./types";
 import { request } from "./ai";
 import { uid } from "./factory";
 
@@ -7,7 +7,8 @@ const RULES = "Escribe en español. Sin contenido sexual explícito, ni románti
 export const describe = (story: Story) => [
   `Título: ${story.title}`, `Género: ${story.genre || "libre"}`, `Trama: ${story.synopsis || "sin definir"}`,
   `Contexto del autor: ${story.aiContext || "ninguno"}`,
-  ...story.characters.map((c) => `Personaje ${c.name}: ${[c.age && `${c.age} años`, c.gender, c.role, c.personality, c.backstory, c.speech].filter(Boolean).join("; ")}`),
+  `Estadísticas: ${JSON.stringify((story.stats ?? []).map(({ id, name, description, initialValue }) => ({ id, name, description, initialValue: initialValue ?? 50 })))}`,
+  ...story.characters.map((c) => `Personaje ${c.name}: ${[c.age && `${c.age} años`, c.gender, c.role, c.personality, c.appearance, c.backstory, c.speech].filter(Boolean).join("; ")}`),
 ].join("\n");
 
 async function json(key: string, model: string, task: string) {
@@ -21,6 +22,29 @@ async function json(key: string, model: string, task: string) {
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export async function suggestField(story: Story, field: string, current: string, key: string, model: string): Promise<string> {
+  const r = await json(key, model, `${describe(story)}\n\nCampo: ${field}\nContenido actual: ${current || "vacío"}\nPropón un solo valor breve, correcto para este campo y coherente con la historia. Si ya hay contenido, mejóralo conservando su intención. Devuelve {"value":"..."}`);
+  const value = str(r?.value).trim();
+  if (!value) throw new Error("No llegó una propuesta para este campo. Vuelve a intentarlo.");
+  return value;
+}
+
+export async function suggestAIEndings(story: Story, idea: string, key: string, model: string): Promise<AIEnding[]> {
+  if (!story.stats?.length) throw new Error("Añade al menos una estadística antes de proponer finales.");
+  const r = await json(key, model, `${describe(story)}\n\nPetición del autor: ${idea || "propón varios desenlaces coherentes"}\nCrea exactamente 3 finales distintos para el modo IA. Cada condición debe combinar umbrales numéricos de una o más estadísticas existentes con acciones, respuestas o decisiones concretas que puedan reconocerse en el historial del personaje controlado. Los tres desenlaces deben ser distintos y alcanzables, reflejar consecuencias de la trama y no depender solo de una puntuación. El resultado describe hacia dónde conduce ese final.\nDevuelve {"endings":[{"title":"...","condition":"...","outcome":"..."}]}`);
+  const endings = (Array.isArray(r?.endings) ? r.endings : [])
+    .map((ending: { title?: unknown; condition?: unknown; outcome?: unknown }) => ({
+      id: uid(),
+      title: str(ending?.title).trim().slice(0, 80),
+      condition: str(ending?.condition).trim().slice(0, 500),
+      outcome: str(ending?.outcome).trim().slice(0, 500),
+    }))
+    .filter((ending: AIEnding) => ending.title && ending.condition && ending.outcome)
+    .slice(0, 5) as AIEnding[];
+  if (endings.length < 3) throw new Error("La propuesta debe incluir al menos tres finales válidos. Vuelve a intentarlo.");
+  return endings;
+}
 
 export async function suggestPlot(story: Story, idea: string, key: string, model: string) {
   const r = await json(key, model, `${describe(story)}\n\nPetición: ${idea || "mejora y desarrolla la trama"}\nDevuelve {"genre":"...","synopsis":"trama en uno a tres párrafos, con conflicto y posibles giros"}`);
