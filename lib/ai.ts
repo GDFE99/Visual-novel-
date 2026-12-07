@@ -1,0 +1,99 @@
+import type { Character, Story } from "./types";
+import { MOODS, SOUNDS } from "./sound";
+
+export const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+
+export interface Turn { role: "user" | "model"; text: string; characterId?: string; characterName?: string; participants?: string[] }
+export interface AILine { speaker: string; expression: string; text: string; thought: boolean; sound?: string }
+export interface AIReply { lines: AILine[]; suggestions: string[]; affinity?: { character: string; delta: number }[]; mood?: string }
+export interface Context {
+  memory: string;
+  affinity: Record<string, number>;
+  playerCharacter?: Character;
+}
+
+function instructions(story: Story, context: Context): string {
+  const playerRule = context.playerCharacter
+    ? `El usuario interpreta a ${context.playerCharacter.name}. Basa las reacciones y sugerencias en su personalidad, forma de hablar, perspectiva y conocimientos. No atribuyas a este personaje conversaciones que no aparezcan en el historial recibido. No escribas sus diálogos, pensamientos ni decisiones, ni uses respuestas intercambiables con las de otros personajes.`
+    : "El usuario interpreta al protagonista.";
+  const cast = story.characters.map((c) => [
+    `- ${c.name}`,
+    c.age && `edad: ${c.age}`, c.gender && `sexo: ${c.gender}`, c.role && `rol: ${c.role}`,
+    c.personality && `personalidad: ${c.personality}`, c.appearance && `apariencia: ${c.appearance}`,
+    c.backstory && `pasado: ${c.backstory}`, c.speech && `forma de hablar: ${c.speech}`,
+    c.expressions.length && `expresiones: ${c.expressions.map((x) => x.name).join(", ")}`,
+  ].filter(Boolean).join("; ")).join("\n");
+
+  return `Eres el guionista de una novela visual en español. ${playerRule}
+Título: ${story.title}
+Género: ${story.genre || "libre"}
+Trama: ${story.synopsis || "libre"}
+Contexto e indicaciones del autor: ${story.aiContext || "ninguno"}
+Personajes:
+${cast}
+
+Resumen de lo ocurrido antes: ${context.memory || "nada todavía"}
+Afinidad actual de cada personaje con el protagonista (0 es neutral): ${JSON.stringify(context.affinity)}
+Adapta el trato de cada personaje a su afinidad.
+
+Reglas: respeta las fichas y lo que ya ha pasado.
+No escribas contenido sexual explícito, ni romántico o sexual con menores, ni sobre personas reales.
+Responde solo con JSON:
+{"lines":[{"speaker":"nombre exacto del personaje, o vacío para el narrador","expression":"una de sus expresiones o vacío","text":"...","thought":false,"sound":"vacío o uno de: ${SOUNDS.join(", ")}"}],"suggestions":["respuesta posible del protagonista"],"affinity":[{"character":"nombre","delta":1}],"mood":"uno de: ${MOODS.join(", ")}"}
+En affinity incluye solo cambios provocados por el último mensaje (delta -1 o 1). Usa sonidos con moderación.
+Escribe de 1 a 4 líneas breves y 3 sugerencias.`;
+}
+
+export async function request(key: string, model: string, body: unknown): Promise<string> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body),
+  }).catch(() => { throw new Error("No hay conexión con Gemini. Revisa tu internet."); });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 429) throw new Error("Llegaste al límite de uso de tu clave. Espera un rato o cambia de modelo.");
+    throw new Error(`Gemini respondió con un error (${res.status}): ${data?.error?.message ?? "revisa la clave y el modelo"}`);
+  }
+
+  const text: string = data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+  if (!text) throw new Error("Gemini no generó esa respuesta, quizá por sus filtros. Prueba a escribirlo de otra forma.");
+  return text;
+}
+
+export async function summarize(memory: string, turns: Turn[], key: string, model: string): Promise<string> {
+  return request(key, model, {
+    contents: [{ role: "user", parts: [{ text: `Actualiza el resumen de esta novela visual en menos de 300 palabras. Conserva hechos, nombres, decisiones, promesas y relaciones. Devuelve solo el resumen.\n\nResumen anterior: ${memory || "ninguno"}\n\nNuevos turnos:\n${turns.map((t) => `${t.role === "user" ? t.characterName || "Protagonista" : "Escena"}: ${t.text}`).join("\n")}` }] }],
+  });
+}
+
+export async function askAI(story: Story, history: Turn[], context: Context, key: string, model: string): Promise<AIReply> {
+  const recent = history.slice(-40);
+  while (recent[0]?.role === "model") recent.shift();
+  const text = await request(key, model, {
+    systemInstruction: { parts: [{ text: instructions(story, context) }] },
+    contents: recent.map((t) => {
+      const characterName = t.characterName ?? story.characters.find((c) => c.id === t.characterId)?.name;
+      const text = t.role === "user" && characterName ? `${characterName} (personaje controlado por el usuario): ${t.text}` : t.text;
+      return { role: t.role, parts: [{ text }] };
+    }),
+    generationConfig: { responseMimeType: "application/json" },
+  });
+
+  let reply: Partial<AIReply>;
+  try { reply = JSON.parse(text.replace(/^```(json)?|```$/g, "").trim()); }
+  catch { throw new Error("La respuesta llegó incompleta. Vuelve a intentarlo."); }
+
+  const lines = (Array.isArray(reply.lines) ? reply.lines : [])
+    .filter((l) => typeof l?.text === "string" && l.text)
+    .map((l) => ({ speaker: String(l.speaker ?? ""), expression: String(l.expression ?? ""), text: l.text, thought: l.thought === true, sound: String(l.sound ?? "") }));
+  if (!lines.length) throw new Error("La respuesta llegó vacía. Vuelve a intentarlo.");
+  return {
+    lines,
+    suggestions: (Array.isArray(reply.suggestions) ? reply.suggestions : []).map(String).slice(0, 3),
+    affinity: (Array.isArray(reply.affinity) ? reply.affinity : [])
+      .map((a) => ({ character: String(a?.character ?? ""), delta: Math.sign(Number(a?.delta) || 0) })),
+    mood: String(reply.mood ?? ""),
+  };
+}
